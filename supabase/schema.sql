@@ -56,3 +56,25 @@ CREATE INDEX IF NOT EXISTS idx_products_ean
 
 CREATE INDEX IF NOT EXISTS idx_price_latest
   ON price_records(supermarket_product_id, store_zone_id, recorded_at DESC);
+
+-- Row Level Security (lectura pública con anon/authenticated; escritura solo con service_role)
+ALTER TABLE supermarkets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE store_zones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE supermarket_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE price_records ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read supermarkets" ON supermarkets;
+CREATE POLICY "Public read supermarkets"
+  ON supermarkets FOR SELECT TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "Public read store_zones" ON store_zones;
+CREATE POLICY "Public read store_zones"
+  ON store_zones FOR SELECT TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "Public read supermarket_products" ON supermarket_products;
+CREATE POLICY "Public read supermarket_products"
+  ON supermarket_products FOR SELECT TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "Public read price_records" ON price_records;
+CREATE POLICY "Public read price_records"
+  ON price_records FOR SELECT TO anon, authenticated USING (true);

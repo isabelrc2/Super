@@ -36,6 +36,17 @@ export function isSupabaseConfigured(): boolean {
   return Boolean(getSupabaseUrl() && getSupabaseAnonKey());
 }
 
+/** Returns true when the Supabase URL and service role key are configured for workers. */
+export function isSupabaseAdminConfigured(): boolean {
+  return Boolean(getSupabaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
+}
+
+/** Resets cached Supabase client singletons (intended for tests). */
+export function resetSupabaseClients(): void {
+  publicClient = null;
+  adminClient = null;
+}
+
 /**
  * Returns a lazily instantiated public Supabase client.
  * Avoids throwing during build-time module evaluation when env vars are unset.
@@ -59,8 +70,8 @@ export function getSupabaseClient(): TypedSupabaseClient {
 }
 
 /**
- * Returns a lazily instantiated server/CLI Supabase client using the service role key
- * when available (falling back to the anon key). Intended for workers and route handlers.
+ * Returns a lazily instantiated server/CLI Supabase client using the service role key.
+ * Intended for workers that need to write bypassing RLS; throws explicitly if unset.
  */
 export function getSupabaseAdminClient(): TypedSupabaseClient {
   if (adminClient) {
@@ -68,15 +79,15 @@ export function getSupabaseAdminClient(): TypedSupabaseClient {
   }
 
   const url = getSupabaseUrl();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? getSupabaseAnonKey();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
-  if (!url || !key) {
+  if (!url || !serviceRoleKey) {
     throw new Error(
-      'Missing Supabase configuration: set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY).'
+      'Missing Supabase admin configuration: set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env.local.'
     );
   }
 
-  adminClient = createClient<Database>(url, key, {
+  adminClient = createClient<Database>(url, serviceRoleKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,

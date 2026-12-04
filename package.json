@@ -8,7 +8,9 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "verify:supabase": "tsx --env-file-if-exists=.env.local workers/verify-supabase.ts",
+    "sync:mercadona": "tsx --env-file-if-exists=.env.local workers/sync-mercadona.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

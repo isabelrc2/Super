@@ -1,0 +1,237 @@
+import { describe, it, expect } from 'vitest';
+import {
+  extractQuantityAndUnit,
+  normalizeSearchText,
+  normalizeUnitType,
+  resolveUnitPrice,
+} from './normalizer';
+
+describe('extractQuantityAndUnit', () => {
+  it('extrae litros simples (L)', () => {
+    expect(extractQuantityAndUnit('Leche entera Hacendado 1 L')).toEqual({
+      quantity: 1,
+      unit: 'l',
+    });
+  });
+
+  it('convierte gramos a kilogramos (g)', () => {
+    expect(extractQuantityAndUnit('Pechuga de pollo 500 g')).toEqual({
+      quantity: 0.5,
+      unit: 'kg',
+    });
+  });
+
+  it('convierte gramos sin espacio y sufijo gr a kilogramos', () => {
+    expect(extractQuantityAndUnit('Jamón serrano 250gr')).toEqual({
+      quantity: 0.25,
+      unit: 'kg',
+    });
+  });
+
+  it('extrae kilogramos sin espacio (1kg)', () => {
+    expect(extractQuantityAndUnit('Arroz redondo 1kg')).toEqual({
+      quantity: 1,
+      unit: 'kg',
+    });
+  });
+
+  it('soporta coma decimal en kilogramos', () => {
+    expect(extractQuantityAndUnit('Queso rallado 1,5 kg')).toEqual({
+      quantity: 1.5,
+      unit: 'kg',
+    });
+  });
+
+  it('convierte centilitros a litros (cl)', () => {
+    expect(extractQuantityAndUnit('Coca-Cola Zero lata 33cl')).toEqual({
+      quantity: 0.33,
+      unit: 'l',
+    });
+  });
+
+  it('convierte mililitros a litros (ml)', () => {
+    expect(extractQuantityAndUnit('Aceite de oliva 750 ml')).toEqual({
+      quantity: 0.75,
+      unit: 'l',
+    });
+  });
+
+  it('multiplica packs de gramos y convierte a kg', () => {
+    expect(extractQuantityAndUnit('Yogur natural pack 6 x 125 g')).toEqual({
+      quantity: 0.75,
+      unit: 'kg',
+    });
+  });
+
+  it('multiplica packs de centilitros y convierte a litros', () => {
+    expect(extractQuantityAndUnit('Cerveza 12 x 33 cl')).toEqual({
+      quantity: 3.96,
+      unit: 'l',
+    });
+  });
+
+  it('multiplica packs sin espacios con coma decimal y mayúsculas', () => {
+    expect(extractQuantityAndUnit('Agua mineral 6x1,5L')).toEqual({
+      quantity: 9,
+      unit: 'l',
+    });
+  });
+
+  it('multiplica packs pequeños de gramos (3 x 80 g)', () => {
+    expect(extractQuantityAndUnit('Atún claro 3 x 80 g')).toEqual({
+      quantity: 0.24,
+      unit: 'kg',
+    });
+  });
+
+  it('prioriza el patrón de pack sobre el formato simple', () => {
+    expect(extractQuantityAndUnit('Leche 6 x 1 L')).toEqual({
+      quantity: 6,
+      unit: 'l',
+    });
+  });
+
+  it('multiplica packs de unidades (ud)', () => {
+    expect(extractQuantityAndUnit('Bolígrafos pack 4 x 1 ud')).toEqual({
+      quantity: 4,
+      unit: 'ud',
+    });
+  });
+
+  it('extrae unidades simples (ud)', () => {
+    expect(extractQuantityAndUnit('Huevos frescos 12 ud')).toEqual({
+      quantity: 12,
+      unit: 'ud',
+    });
+  });
+
+  it('normaliza rollos como unidades (ud)', () => {
+    expect(extractQuantityAndUnit('Papel higiénico 12 rollos')).toEqual({
+      quantity: 12,
+      unit: 'ud',
+    });
+  });
+
+  it('normaliza cápsulas con tilde como unidades (ud)', () => {
+    expect(extractQuantityAndUnit('Café 10 cápsulas')).toEqual({
+      quantity: 10,
+      unit: 'ud',
+    });
+  });
+
+  it('es insensible a mayúsculas con coma decimal', () => {
+    expect(extractQuantityAndUnit('LECHE SEMIDESNATADA 1,5 L')).toEqual({
+      quantity: 1.5,
+      unit: 'l',
+    });
+  });
+
+  it('devuelve null cuando no hay unidad reconocida', () => {
+    expect(extractQuantityAndUnit('Pack 2 latas')).toBeNull();
+    expect(extractQuantityAndUnit('Plátano de Canarias')).toBeNull();
+  });
+});
+
+describe('normalizeSearchText', () => {
+  it('elimina la marca blanca Hacendado y pasa a minúsculas', () => {
+    expect(normalizeSearchText('Leche Entera HACENDADO 1 L')).toBe(
+      'leche entera 1 l',
+    );
+  });
+
+  it('elimina tildes y la marca blanca Carrefour', () => {
+    expect(normalizeSearchText('Café Molido Natural Carrefour')).toBe(
+      'cafe molido natural',
+    );
+  });
+
+  it('elimina la marca blanca Dia y las tildes', () => {
+    expect(normalizeSearchText('Galletas Dia María')).toBe('galletas maria');
+  });
+
+  it('elimina la marca blanca compuesta Bosque Verde', () => {
+    expect(
+      normalizeSearchText('Papel higiénico Bosque Verde 12 rollos'),
+    ).toBe('papel higienico 12 rollos');
+  });
+
+  it('elimina la marca blanca Deliplus', () => {
+    expect(normalizeSearchText('Gel Deliplus Aloe Vera')).toBe('gel aloe vera');
+  });
+
+  it('elimina la marca blanca compuesta El Mercado', () => {
+    expect(normalizeSearchText('Tomate El Mercado')).toBe('tomate');
+  });
+
+  it('respeta límites de palabra y no recorta "Diario"', () => {
+    expect(normalizeSearchText('Yogur Diario')).toBe('yogur diario');
+  });
+
+  it('reemplaza guiones por espacios', () => {
+    expect(normalizeSearchText('Coca-Cola Zero')).toBe('coca cola zero');
+  });
+
+  it('conserva comas decimales en el texto normalizado', () => {
+    expect(normalizeSearchText('Aceite 1,5 L')).toBe('aceite 1,5 l');
+  });
+
+  it('normaliza la letra ñ a n', () => {
+    expect(normalizeSearchText('Piña en su jugo')).toBe('pina en su jugo');
+  });
+});
+
+describe('resolveUnitPrice', () => {
+  it('prioriza el precio unitario oficial cuando es válido', () => {
+    expect(
+      resolveUnitPrice({
+        price: 3,
+        officialUnitPrice: 1.25,
+        quantity: { quantity: 0.75, unit: 'kg' },
+      }),
+    ).toBe(1.25);
+  });
+
+  it('calcula el precio unitario desde la cantidad cuando no hay oficial', () => {
+    expect(
+      resolveUnitPrice({
+        price: 3,
+        quantity: { quantity: 0.75, unit: 'kg' },
+      }),
+    ).toBe(4);
+  });
+
+  it('usa el cálculo de respaldo cuando el precio oficial es null, 0 o NaN', () => {
+    const qty = { quantity: 0.75, unit: 'kg' as const };
+    expect(
+      resolveUnitPrice({ price: 3, officialUnitPrice: null, quantity: qty }),
+    ).toBe(4);
+    expect(
+      resolveUnitPrice({ price: 3, officialUnitPrice: 0, quantity: qty }),
+    ).toBe(4);
+    expect(
+      resolveUnitPrice({ price: 3, officialUnitPrice: Number.NaN, quantity: qty }),
+    ).toBe(4);
+  });
+
+  it('devuelve null cuando no hay precio oficial ni cantidad válida', () => {
+    expect(resolveUnitPrice({ price: 3 })).toBeNull();
+    expect(
+      resolveUnitPrice({ price: 3, officialUnitPrice: null, quantity: null }),
+    ).toBeNull();
+  });
+});
+
+describe('normalizeUnitType', () => {
+  it('normaliza formatos válidos de unidad independientemente de mayúsculas y espacios', () => {
+    expect(normalizeUnitType('L')).toBe('l');
+    expect(normalizeUnitType('KG')).toBe('kg');
+    expect(normalizeUnitType('UD')).toBe('ud');
+    expect(normalizeUnitType(' kg ')).toBe('kg');
+  });
+
+  it('devuelve null para formatos desconocidos o vacíos', () => {
+    expect(normalizeUnitType('XX')).toBeNull();
+    expect(normalizeUnitType(undefined)).toBeNull();
+    expect(normalizeUnitType(null)).toBeNull();
+  });
+});

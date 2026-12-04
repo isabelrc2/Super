@@ -1,23 +1,23 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (actualizado al cierre del Sprint 4).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada — cierre del Sprint 5).
 
 ## Pendiente externo (cuando se conecte un agregador real)
 - [ ] **Variables del agregador:** Rellenar `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY` en `.env.local` cuando se conecte la API real del agregador (hasta entonces el flujo validado usa `npm run sync:aggregator:mock`).
 
-## Sprint 5 — Frontend y API (`/api/search` y `/`)
-- [ ] **Renderizado dinámico:** Actualmente `src/app/page.tsx` se prerenderiza estática en build, dejando fijo el badge `isSupabaseConfigured()` al valor del momento de compilación. La interfaz final y `/api/search` deben ser dinámicas (Route Handler + `export const dynamic = 'force-dynamic'` o fetch en cliente) para mostrar precios y estado de frescura reales.
-- [ ] **Formateo humano de la columna Formato:** En Mercadona `raw_name` no incluye el peso/volumen (`"Orégano Hacendado"`, `"Azafrán molido Hacendado"`), sino que reside en `net_quantity` + `unit_type` (`0.025 kg`, `0.0004 kg`). Formatear `< 1 kg` en gramos (`25 g`, `0,4 g`) y `< 1 l` en `ml`/`cl` en la tabla comparativa.
-- [ ] **Búsqueda por EAN vs texto:** El listado `/api/categories/{id}/` de Mercadona no expone `ean` (`ean_barcode` es `NULL` en los 85 productos; Carrefour/Dia sí traerán EAN vía agregador). `/api/search` debe soportar búsqueda exacta por `ean_barcode` cuando la consulta sea numérica (8–14 dígitos) y búsqueda textual sobre `normalized_search_text` para cruzar los 3 supermercados.
-- [ ] **Último precio por producto/zona y barra de frescura:** Aprovechar `idx_price_latest (supermarket_product_id, store_zone_id, recorded_at DESC)` para devolver únicamente el último `price_record` por producto/zona ordenado por `unit_price ASC NULLS LAST` y `idx_price_zone_recorded (store_zone_id, recorded_at DESC)` para calcular `MAX(recorded_at)` por supermercado.
-- [ ] **Diferenciar `recorded_at` vs `source_updated_at` (frescura vs antigüedad del dato):** La barra superior de frescura por supermercado usa `MAX(recorded_at)`, mientras que la columna *Fuente y antigüedad del dato* de cada fila muestra `supermarkets.data_source` + `source_updated_at ?? recorded_at`, destacando visualmente cuando supere 7 días (validable con `crf-pimienta-50g` ya cargado en BD).
-- [ ] **Normalizar el término `q` en `/api/search`:** Pasar la consulta de texto por `normalizeSearchText(q)` antes de consultar `normalized_search_text` para que tildes o marcas blancas escritas por el usuario (`"Orégano"`, `"Aceite Hacendado"`) crucen los 3 supermercados.
-
-## Mejoras menores / Backlog
+## Mejoras menores / Backlog (post-Fase 1)
 - [ ] **Separador de miles:** `extractQuantityAndUnit` interpreta el punto como decimal (`"1.000 g"` → `0,001 kg`).
 - [ ] **Falso positivo de marca `"dia"`:** `normalizeSearchText` elimina la palabra suelta `dia` aunque no sea marca (`"menú del día"` → `"menu del"`).
 - [ ] **Mapeo CP → `warehouse` en Mercadona sin sesión:** `PUT /api/customers/postal-code/` devuelve HTTP 401 sin cookies autenticadas y cae al fallback `mad1`; si se ingesta fuera de Madrid en el futuro, añadir flag `--warehouse=` o mapa de prefijos provinciales de CP (`08`→`bcn1`, `46`→`vlc1`, etc.).
 - [ ] **Formatos no estándar de Mercadona en droguería/hogar:** Al ampliar a las 152 categorías completas, revisar `reference_format` como `lv` (lavados) o `m` (metros), que hoy quedan como no reconocidos (`unit_type: null` si tampoco hay peso/volumen) para no mezclarlos con `€/kg|L|ud`.
+
+## Resuelto en Sprint 5
+- Extraído el normalizador compartido a `src/lib/normalizer.ts` (reexportado desde `workers/normalizer.ts` sin romper imports ni tests existentes).
+- Implementado `src/lib/search-service.ts` y `GET /api/search?q=&cp=` (`src/app/api/search/route.ts`, `dynamic = 'force-dynamic'`, `Cache-Control: no-store`, usando `getSupabaseClient()` bajo RLS):
+  - Validación de CP de 5 dígitos (`400` si inválido), detección automática EAN (8–14 dígitos) vs búsqueda textual normalizada con `normalizeSearchText(q)` y fallback por marca blanca.
+  - Selección del último `price_record` por `(supermarket_product_id, store_zone_id)` ordenado por `unit_price ASC NULLS LAST`, formateo humano de cantidad (`25 g`, `0,4 g`, `330 ml`, `1 L`, `8 ud`), frescura de ingesta (`MAX(recorded_at)`) y detección de antigüedad `> 7 días` usando `source_updated_at ?? recorded_at`.
+- Construida la interfaz principal en `src/app/page.tsx` (`dynamic = 'force-dynamic'`) + `src/components/PriceComparator.tsx` + `src/app/globals.css`: input de Código Postal (default `28010`), barra de estado de frescura para Mercadona/Carrefour/Dia, buscador instantáneo con debounce y chips rápidos, y tabla comparativa con badge de supermercado, foto, nombre, link externo de verificación, formato, precio envase, precio unitario destacado y fuente/antigüedad con alerta `> 7 días`.
+- Ampliado `vitest.config.mts` a `src/**/*.test.ts`, añadidos tests en `src/lib/search-service.test.ts` (`68/68` tests en verde), `npm run typecheck` OK, `npm run build` OK (`ƒ /` y `ƒ /api/search` dinámicas) y verificación en vivo de `/api/search` contra Supabase.
 
 ## Resuelto en Sprint 4
 - Ampliado `PACK_REGEX` en `workers/normalizer.ts` para aceptar `uds`, `unidades`, `rollos` y `capsulas` en packs (con tests en `workers/normalizer.test.ts`).

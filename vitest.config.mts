@@ -8,7 +8,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['workers/**/*.test.ts'],
+    include: ['workers/**/*.test.ts', 'src/**/*.test.ts'],
     environment: 'node',
   },
 });

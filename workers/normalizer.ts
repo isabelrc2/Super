@@ -20,7 +20,18 @@ export const WHITE_LABEL_BRANDS = [
   'dia',
 ] as const;
 
-type PackUnit = 'kg' | 'gr' | 'g' | 'l' | 'ml' | 'cl' | 'ud';
+type PackUnit =
+  | 'kg'
+  | 'gr'
+  | 'g'
+  | 'l'
+  | 'ml'
+  | 'cl'
+  | 'ud'
+  | 'uds'
+  | 'unidades'
+  | 'rollos'
+  | 'capsulas';
 
 const UNIT_FACTORS: Record<PackUnit, number> = {
   kg: 1,
@@ -30,6 +41,10 @@ const UNIT_FACTORS: Record<PackUnit, number> = {
   ml: 0.001,
   cl: 0.01,
   ud: 1,
+  uds: 1,
+  unidades: 1,
+  rollos: 1,
+  capsulas: 1,
 };
 
 const UNIT_BASE: Record<PackUnit, UnitType> = {
@@ -40,9 +55,14 @@ const UNIT_BASE: Record<PackUnit, UnitType> = {
   ml: 'l',
   cl: 'l',
   ud: 'ud',
+  uds: 'ud',
+  unidades: 'ud',
+  rollos: 'ud',
+  capsulas: 'ud',
 };
 
-const PACK_REGEX = /(\d+)\s*x\s*(\d+(?:[.,]\d+)?)\s*(kg|gr|g|l|ml|cl|ud)\b/;
+const PACK_REGEX =
+  /(\d+)\s*x\s*(\d+(?:[.,]\d+)?)\s*(kg|gr|g|l|ml|cl|uds|ud|unidades|rollos|capsulas)\b/;
 const WEIGHT_REGEX = /(\d+(?:[.,]\d+)?)\s*(kg|gr|g)\b/;
 const VOLUME_REGEX = /(\d+(?:[.,]\d+)?)\s*(l|ml|cl)\b/;
 const UNITS_REGEX = /(\d+)\s*(ud|uds|unidades|rollos|capsulas)\b/;

@@ -10,7 +10,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify:supabase": "tsx --env-file-if-exists=.env.local workers/verify-supabase.ts",
-    "sync:mercadona": "tsx --env-file-if-exists=.env.local workers/sync-mercadona.ts"
+    "sync:mercadona": "tsx --env-file-if-exists=.env.local workers/sync-mercadona.ts",
+    "sync:aggregator": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts",
+    "sync:aggregator:mock": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts --mock"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

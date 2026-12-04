@@ -1,12 +1,9 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (actualizado al cierre del Sprint 3).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (actualizado al cierre del Sprint 4).
 
-## Sprint 4 — Adaptador Agregador (`workers/sync-aggregator.ts`)
-- [ ] **Variables del agregador:** Rellenar `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY` en `.env.local` cuando se conecte la API real (mientras tanto se probará el pipeline con `workers/mock-aggregator-sample.json`).
-- [ ] **Packs con `uds`:** `PACK_REGEX` en `workers/normalizer.ts` acepta `ud` pero no `uds` (`"pack 4 x 2 uds"` → `2` en vez de `8`); ampliarlo y añadir test.
-- [ ] **Alinear `mock-aggregator-sample.json` con Mercadona (`28010`):** Incluir entre los 15 productos de Carrefour y Dia equivalentes directos de las 2 categorías ya pobladas de Mercadona (*Aceite, vinagre y sal* y *Especias*: aceite de oliva virgen extra, vinagre, sal fina, orégano, etc.) en CP `28010`, además de productos con `ean` informado y casos de auditoría (`price: null` y `last_updated` > 7 días) para probar comparativa de los 3 supermercados en Sprint 5.
-- [ ] **Deduplicación reciente en `price_records`:** Reutilizar la misma ventana de deduplicación (15 min salvo `--force-prices`) para evitar duplicados al reejecutar la ingesta mock.
+## Pendiente externo (cuando se conecte un agregador real)
+- [ ] **Variables del agregador:** Rellenar `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY` en `.env.local` cuando se conecte la API real del agregador (hasta entonces el flujo validado usa `npm run sync:aggregator:mock`).
 
 ## Sprint 5 — Frontend y API (`/api/search` y `/`)
 - [ ] **Renderizado dinámico:** Actualmente `src/app/page.tsx` se prerenderiza estática en build, dejando fijo el badge `isSupabaseConfigured()` al valor del momento de compilación. La interfaz final y `/api/search` deben ser dinámicas (Route Handler + `export const dynamic = 'force-dynamic'` o fetch en cliente) para mostrar precios y estado de frescura reales.
@@ -19,6 +16,13 @@ Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprint
 - [ ] **Falso positivo de marca `"dia"`:** `normalizeSearchText` elimina la palabra suelta `dia` aunque no sea marca (`"menú del día"` → `"menu del"`).
 - [ ] **Mapeo CP → `warehouse` en Mercadona sin sesión:** `PUT /api/customers/postal-code/` devuelve HTTP 401 sin cookies autenticadas y cae al fallback `mad1`; si se ingesta fuera de Madrid en el futuro, añadir flag `--warehouse=` o mapa de prefijos provinciales de CP (`08`→`bcn1`, `46`→`vlc1`, etc.).
 - [ ] **Formatos no estándar de Mercadona en droguería/hogar:** Al ampliar a las 152 categorías completas, revisar `reference_format` como `lv` (lavados) o `m` (metros), que hoy quedan como no reconocidos (`unit_type: null` si tampoco hay peso/volumen) para no mezclarlos con `€/kg|L|ud`.
+
+## Resuelto en Sprint 4
+- Ampliado `PACK_REGEX` en `workers/normalizer.ts` para aceptar `uds`, `unidades`, `rollos` y `capsulas` en packs (con tests en `workers/normalizer.test.ts`).
+- Creado `workers/mock-aggregator-sample.json` con 15 productos realistas de Carrefour y Dia en CP `28010` (13 frescos alineados con las categorías ya cargadas de Mercadona + packs, 1 desactualizado > 7 días y 1 con `price: null`).
+- Implementado `workers/sync-aggregator.ts` (`ExternalProductPayload`, modo `--mock` / API real con `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY`, auditoría en consola de recibidos / descartados por `price == null` / desactualizados > 7 días, `--discard-stale`, `--dry-run`, `--force-prices` y deduplicación reciente de 15 min en `price_records`) y scripts `sync:aggregator` / `sync:aggregator:mock` en `package.json`.
+- Ingestados los datos mock en Supabase (`gjjdbqttkslohcrobqok`): `carrefour` (`7` productos), `dia` (`7` productos) y `mercadona` (`85` productos) → **`99` productos y `99` `price_records`** en `3` zonas `28010`, verificando cruce real de los 3 supermercados ordenados por `unit_price ASC`.
+- Añadidos tests unitarios en `workers/sync-aggregator.test.ts` (`58/58` tests en verde), `npm run typecheck` y `npm run build` OK.
 
 ## Resuelto en Sprint 3
 - Aplicada migración `init_schema_and_rls` en Supabase (`gjjdbqttkslohcrobqok`) con las 4 tablas, índices, 3 supermercados iniciales y RLS activado con políticas de solo `SELECT` para `anon` y `authenticated` (`get_advisors` security: 0 alertas).

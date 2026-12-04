@@ -98,6 +98,21 @@ describe('extractQuantityAndUnit', () => {
     });
   });
 
+  it('multiplica packs con uds, rollos y cápsulas', () => {
+    expect(extractQuantityAndUnit('Esponjas pack 4 x 2 uds')).toEqual({
+      quantity: 8,
+      unit: 'ud',
+    });
+    expect(extractQuantityAndUnit('Papel higiénico pack 2 x 6 rollos')).toEqual({
+      quantity: 12,
+      unit: 'ud',
+    });
+    expect(extractQuantityAndUnit('Café pack 3 x 10 cápsulas')).toEqual({
+      quantity: 30,
+      unit: 'ud',
+    });
+  });
+
   it('extrae unidades simples (ud)', () => {
     expect(extractQuantityAndUnit('Huevos frescos 12 ud')).toEqual({
       quantity: 12,

@@ -145,6 +145,29 @@ describe('extractQuantityAndUnit', () => {
     expect(extractQuantityAndUnit('Pack 2 latas')).toBeNull();
     expect(extractQuantityAndUnit('Plátano de Canarias')).toBeNull();
   });
+
+  it('interpreta separador de miles con punto en gramos, mililitros y unidades', () => {
+    expect(extractQuantityAndUnit('Jamón cocido 1.000 g')).toEqual({
+      quantity: 1,
+      unit: 'kg',
+    });
+    expect(extractQuantityAndUnit('Caldo de pollo 1.500 ml')).toEqual({
+      quantity: 1.5,
+      unit: 'l',
+    });
+    expect(extractQuantityAndUnit('Agua pack 6 x 1.500 ml')).toEqual({
+      quantity: 9,
+      unit: 'l',
+    });
+    expect(extractQuantityAndUnit('Palillos 1.000 ud')).toEqual({
+      quantity: 1000,
+      unit: 'ud',
+    });
+    expect(extractQuantityAndUnit('Orégano 0.025 kg')).toEqual({
+      quantity: 0.025,
+      unit: 'kg',
+    });
+  });
 });
 
 describe('normalizeSearchText', () => {
@@ -192,6 +215,15 @@ describe('normalizeSearchText', () => {
 
   it('normaliza la letra ñ a n', () => {
     expect(normalizeSearchText('Piña en su jugo')).toBe('pina en su jugo');
+  });
+
+  it('no elimina "día" ni locuciones temporales como "menú del día" o "crema de día"', () => {
+    expect(normalizeSearchText('Menú del día')).toBe('menu del dia');
+    expect(normalizeSearchText('Crema hidratante de día Deliplus')).toBe(
+      'crema hidratante de dia',
+    );
+    expect(normalizeSearchText('menu del dia')).toBe('menu del dia');
+    expect(normalizeSearchText('crema de dia')).toBe('crema de dia');
   });
 });
 

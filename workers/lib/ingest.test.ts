@@ -1,0 +1,356 @@
+import { describe, expect, it } from 'vitest';
+import type { TypedSupabaseClient } from '../../src/lib/supabase';
+import { ingestProducts, normalizeRawProduct } from './ingest';
+import type { RawSupermarketProduct } from './types';
+
+type MockPriceRow = {
+  supermarket_product_id: string;
+  price: number;
+  unit_price?: number | null;
+  recorded_at: string;
+};
+
+type SyncRunMutation = {
+  id?: string;
+  status?: string;
+  products_fetched?: number;
+  products_upserted?: number;
+  prices_inserted?: number;
+  error_message?: string | null;
+  finished_at?: string | null;
+};
+
+function createSupabaseMock(config: {
+  existingPrices?: MockPriceRow[];
+  filterRecentByCutoff?: boolean;
+  failOnProductUpsert?: boolean;
+} = {}) {
+  const syncRunInserts: SyncRunMutation[] = [];
+  const syncRunUpdates: Array<{ id: string; patch: SyncRunMutation }> = [];
+  const productUpserts: unknown[][] = [];
+  const priceInserts: unknown[][] = [];
+  let priceSelectCutoffIso: string | null = null;
+
+  const client = {
+    from: (table: string) => {
+      if (table === 'sync_runs') {
+        return {
+          insert: (row: SyncRunMutation) => {
+            syncRunInserts.push(row);
+            return {
+              select: () => ({
+                single: async () => ({
+                  data: { id: 'run-001' },
+                  error: null,
+                }),
+              }),
+            };
+          },
+          update: (patch: SyncRunMutation) => ({
+            eq: async (_col: string, id: string) => {
+              syncRunUpdates.push({ id, patch });
+              return { error: null };
+            },
+          }),
+        };
+      }
+
+      if (table === 'supermarkets') {
+        return {
+          select: () => ({
+            eq: () => ({
+              single: async () => ({
+                data: { id: 'sup-mercadona' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+
+      if (table === 'store_zones') {
+        return {
+          upsert: () => ({
+            select: () => ({
+              single: async () => ({
+                data: { id: 'zone-28010' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+
+      if (table === 'supermarket_products') {
+        return {
+          upsert: (rows: Array<{ external_sku: string }>) => {
+            productUpserts.push(rows);
+            return {
+              select: async () => {
+                if (config.failOnProductUpsert) {
+                  return {
+                    data: null,
+                    error: { message: 'db upsert failed' },
+                  };
+                }
+                return {
+                  data: rows.map((r) => ({
+                    id: `prod-${r.external_sku}`,
+                    external_sku: r.external_sku,
+                  })),
+                  error: null,
+                };
+              },
+            };
+          },
+        };
+      }
+
+      if (table === 'price_records') {
+        return {
+          select: () => ({
+            eq: () => ({
+              in: () => ({
+                gte: (_col: string, cutoffIso: string) => {
+                  priceSelectCutoffIso = cutoffIso;
+                  return {
+                    order: async () => {
+                      const allRows = config.existingPrices ?? [];
+                      const filtered = config.filterRecentByCutoff
+                        ? allRows.filter((r) => r.recorded_at >= cutoffIso)
+                        : allRows;
+                      return { data: filtered, error: null };
+                    },
+                  };
+                },
+              }),
+            }),
+          }),
+          insert: async (rows: unknown[]) => {
+            priceInserts.push(rows);
+            return { error: null };
+          },
+        };
+      }
+
+      throw new Error(`Tabla no esperada en mock: ${table}`);
+    },
+  } as unknown as TypedSupabaseClient;
+
+  return {
+    client,
+    syncRunInserts,
+    syncRunUpdates,
+    productUpserts,
+    priceInserts,
+    getPriceSelectCutoffIso: () => priceSelectCutoffIso,
+  };
+}
+
+const SAMPLE_PRODUCT: RawSupermarketProduct = {
+  supermarketSlug: 'mercadona',
+  externalId: '4241',
+  ean: '8480000042410',
+  name: 'Leche entera Hacendado 1 L',
+  brand: 'Hacendado',
+  price: 0.95,
+  referencePrice: 0.95,
+  referenceFormat: 'L',
+  packSizeText: '1 l',
+  categoryPath: 'Huevos, leche y mantequilla > Leche',
+  imageUrl: 'https://img.example/4241.jpg',
+  productUrl: 'https://tienda.mercadona.es/product/4241',
+  postalCode: '28010',
+};
+
+describe('normalizeRawProduct', () => {
+  it('normaliza EAN, marca, packSizeText y formatos de referencia 100 g / 100 ml / dc', () => {
+    const normalized = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      name: 'Orégano Hacendado',
+      price: 1.0,
+      referencePrice: 4.0,
+      referenceFormat: '100 g',
+      packSizeText: '0.025 kg',
+    });
+
+    expect(normalized).toEqual({
+      external_sku: '4241',
+      ean_barcode: '8480000042410',
+      brand: 'Hacendado',
+      raw_name: 'Orégano Hacendado',
+      normalized_search_text: 'oregano',
+      category_name: 'Huevos, leche y mantequilla > Leche',
+      image_url: 'https://img.example/4241.jpg',
+      product_url: 'https://tienda.mercadona.es/product/4241',
+      net_quantity: 0.025,
+      unit_type: 'kg',
+      price: 1,
+      unit_price: 40,
+      source_updated_at: null,
+    });
+  });
+
+  it('descarta productos con precio inválido o nombre vacío', () => {
+    expect(
+      normalizeRawProduct({ ...SAMPLE_PRODUCT, price: 0 }),
+    ).toBeNull();
+    expect(
+      normalizeRawProduct({ ...SAMPLE_PRODUCT, name: '   ' }),
+    ).toBeNull();
+  });
+});
+
+describe('ingestProducts (escritura diferencial 24 h y circuit breaker)', () => {
+  const NOW = new Date('2026-12-05T12:00:00.000Z');
+
+  it('NO inserta en price_records si el precio no cambia en menos de 24 h', async () => {
+    const twoHoursAgo = new Date(NOW.getTime() - 2 * 60 * 60 * 1000).toISOString();
+    const mock = createSupabaseMock({
+      existingPrices: [
+        {
+          supermarket_product_id: 'prod-4241',
+          price: 0.95,
+          unit_price: 0.95,
+          recorded_at: twoHoursAgo,
+        },
+      ],
+      filterRecentByCutoff: true,
+    });
+
+    const result = await ingestProducts(mock.client, [SAMPLE_PRODUCT], {
+      supermarketSlug: 'mercadona',
+      postalCode: '28010',
+      externalStoreId: 'mad1',
+      now: NOW,
+    });
+
+    expect(result.status).toBe('ok');
+    expect(result.circuitBreakerTriggered).toBe(false);
+    expect(result.productsUpserted).toBe(1);
+    expect(result.pricesInserted).toBe(0);
+    expect(result.pricesSkippedUnchanged).toBe(1);
+    expect(mock.priceInserts).toHaveLength(0);
+    expect(mock.syncRunUpdates).toHaveLength(1);
+    expect(mock.syncRunUpdates[0]?.patch).toMatchObject({
+      status: 'ok',
+      products_upserted: 1,
+      prices_inserted: 0,
+    });
+  });
+
+  it('SÍ inserta en price_records si el precio cambia dentro de las últimas 24 h', async () => {
+    const twoHoursAgo = new Date(NOW.getTime() - 2 * 60 * 60 * 1000).toISOString();
+    const mock = createSupabaseMock({
+      existingPrices: [
+        {
+          supermarket_product_id: 'prod-4241',
+          price: 0.95,
+          unit_price: 0.95,
+          recorded_at: twoHoursAgo,
+        },
+      ],
+      filterRecentByCutoff: true,
+    });
+
+    const updatedProduct: RawSupermarketProduct = {
+      ...SAMPLE_PRODUCT,
+      price: 1.05,
+      referencePrice: 1.05,
+    };
+
+    const result = await ingestProducts(mock.client, [updatedProduct], {
+      supermarketSlug: 'mercadona',
+      postalCode: '28010',
+      externalStoreId: 'mad1',
+      now: NOW,
+    });
+
+    expect(result.status).toBe('ok');
+    expect(result.pricesInserted).toBe(1);
+    expect(result.pricesSkippedUnchanged).toBe(0);
+    expect(mock.priceInserts).toHaveLength(1);
+    expect(mock.syncRunUpdates[0]?.patch).toMatchObject({
+      status: 'ok',
+      prices_inserted: 1,
+    });
+  });
+
+  it('SÍ inserta en price_records si pasaron más de 24 h aunque el precio sea idéntico', async () => {
+    const twentyFiveHoursAgo = new Date(
+      NOW.getTime() - 25 * 60 * 60 * 1000,
+    ).toISOString();
+
+    // Incluso si un mock/consulta devolviera filas con >24 h, el pipeline verifica la ventana en memoria.
+    const mock = createSupabaseMock({
+      existingPrices: [
+        {
+          supermarket_product_id: 'prod-4241',
+          price: 0.95,
+          unit_price: 0.95,
+          recorded_at: twentyFiveHoursAgo,
+        },
+      ],
+      filterRecentByCutoff: false,
+    });
+
+    const result = await ingestProducts(mock.client, [SAMPLE_PRODUCT], {
+      supermarketSlug: 'mercadona',
+      postalCode: '28010',
+      externalStoreId: 'mad1',
+      now: NOW,
+    });
+
+    expect(mock.getPriceSelectCutoffIso()).toBe(
+      new Date(NOW.getTime() - 24 * 60 * 60 * 1000).toISOString(),
+    );
+    expect(result.status).toBe('ok');
+    expect(result.pricesInserted).toBe(1);
+    expect(result.pricesSkippedUnchanged).toBe(0);
+    expect(mock.priceInserts).toHaveLength(1);
+  });
+
+  it('activa circuit breaker si products.length === 0: no modifica datos previos y marca sync_runs=error', async () => {
+    const mock = createSupabaseMock();
+
+    const result = await ingestProducts(mock.client, [], {
+      supermarketSlug: 'mercadona',
+      postalCode: '28010',
+      externalStoreId: 'mad1',
+      now: NOW,
+    });
+
+    expect(result.status).toBe('error');
+    expect(result.circuitBreakerTriggered).toBe(true);
+    expect(result.productsUpserted).toBe(0);
+    expect(result.pricesInserted).toBe(0);
+    expect(result.errorMessage).toMatch(/Circuit breaker/i);
+    expect(mock.productUpserts).toHaveLength(0);
+    expect(mock.priceInserts).toHaveLength(0);
+    expect(mock.syncRunInserts).toHaveLength(1);
+    expect(mock.syncRunUpdates).toHaveLength(1);
+    expect(mock.syncRunUpdates[0]?.patch).toMatchObject({
+      status: 'error',
+      products_upserted: 0,
+      prices_inserted: 0,
+    });
+  });
+
+  it('marca sync_runs como error y relanza si falla el upsert en Supabase', async () => {
+    const mock = createSupabaseMock({ failOnProductUpsert: true });
+
+    await expect(
+      ingestProducts(mock.client, [SAMPLE_PRODUCT], {
+        supermarketSlug: 'mercadona',
+        postalCode: '28010',
+        now: NOW,
+      }),
+    ).rejects.toThrow(/db upsert failed/);
+
+    expect(mock.syncRunUpdates).toHaveLength(1);
+    expect(mock.syncRunUpdates[0]?.patch).toMatchObject({
+      status: 'error',
+      error_message: expect.stringContaining('db upsert failed'),
+    });
+  });
+});

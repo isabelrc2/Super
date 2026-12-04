@@ -13,6 +13,7 @@ import {
   randomDelayMs,
   resolveMercadonaWarehouse,
   runMercadonaSync,
+  toRawMercadonaProduct,
   type FetchLike,
 } from './sync-mercadona';
 
@@ -44,6 +45,8 @@ describe('parseMercadonaCliArgs', () => {
     expect(parseMercadonaCliArgs(['--limit-categories=3']).limitCategories).toBe(
       3,
     );
+    expect(parseMercadonaCliArgs(['--cp=08001']).postalCode).toBe('08001');
+    expect(parseMercadonaCliArgs(['--warehouse=VLC1']).warehouse).toBe('vlc1');
   });
 
   it('rechaza código postal o límite de categorías inválidos', () => {
@@ -124,6 +127,16 @@ describe('resolveMercadonaWarehouse', () => {
     expect(await resolveMercadonaWarehouse('28010', failingFetch)).toEqual({
       warehouse: 'mad1',
       source: 'fallback',
+    });
+    expect(await resolveMercadonaWarehouse('08001', unauthorizedFetch)).toEqual({
+      warehouse: 'bcn1',
+      source: 'fallback',
+      status: 401,
+    });
+    expect(await resolveMercadonaWarehouse('46001', unauthorizedFetch)).toEqual({
+      warehouse: 'vlc1',
+      source: 'fallback',
+      status: 401,
     });
   });
 });
@@ -286,6 +299,43 @@ describe('mapMercadonaProduct', () => {
       }),
     ).toBeNull();
   });
+
+  it('toRawMercadonaProduct produce RawSupermarketProduct con marca inferida y packSizeText', () => {
+    expect(
+      toRawMercadonaProduct(
+        {
+          id: '4241',
+          display_name: 'Aceite de oliva 0,4º Hacendado',
+          ean: '8480000042410',
+          thumbnail: 'https://img.example/4241.jpg',
+          share_url: 'https://tienda.mercadona.es/product/4241',
+          price_instructions: {
+            unit_price: '16.25',
+            reference_price: '3.250',
+            reference_format: 'L',
+            unit_size: 5,
+            size_format: 'l',
+          },
+        },
+        'Aceite > Oliva',
+        '28010',
+      ),
+    ).toEqual({
+      supermarketSlug: 'mercadona',
+      externalId: '4241',
+      ean: '8480000042410',
+      name: 'Aceite de oliva 0,4º Hacendado',
+      brand: 'Hacendado',
+      price: 16.25,
+      referencePrice: 3.25,
+      referenceFormat: 'L',
+      packSizeText: '5 l',
+      categoryPath: 'Aceite > Oliva',
+      imageUrl: 'https://img.example/4241.jpg',
+      productUrl: 'https://tienda.mercadona.es/product/4241',
+      postalCode: '28010',
+    });
+  });
 });
 
 describe('getSupabaseAdminClient (seguridad workers)', () => {
@@ -390,9 +440,29 @@ describe('runMercadonaSync (flujo completo con mocks)', () => {
     });
 
     const insertedPriceBatches: unknown[] = [];
+    const syncRunUpdates: Array<{ status?: string; prices_inserted?: number }> =
+      [];
 
     const supabaseStub = {
       from: (table: string) => {
+        if (table === 'sync_runs') {
+          return {
+            insert: () => ({
+              select: () => ({
+                single: async () => ({
+                  data: { id: 'sync-run-mercadona-1' },
+                  error: null,
+                }),
+              }),
+            }),
+            update: (patch: { status?: string; prices_inserted?: number }) => ({
+              eq: async () => {
+                syncRunUpdates.push(patch);
+                return { error: null };
+              },
+            }),
+          };
+        }
         if (table === 'supermarkets') {
           return {
             select: () => ({
@@ -489,6 +559,20 @@ describe('runMercadonaSync (flujo completo con mocks)', () => {
       productsUpserted: 2,
       priceRecordsInserted: 1,
       priceRecordsSkippedRecent: 1,
+    });
+    expect(summary.rawProducts).toHaveLength(2);
+    expect(summary.ingest).toMatchObject({
+      syncRunId: 'sync-run-mercadona-1',
+      status: 'ok',
+      productsUpserted: 2,
+      pricesInserted: 1,
+      pricesSkippedUnchanged: 1,
+      circuitBreakerTriggered: false,
+    });
+    expect(syncRunUpdates).toHaveLength(1);
+    expect(syncRunUpdates[0]).toMatchObject({
+      status: 'ok',
+      prices_inserted: 1,
     });
     expect(insertedPriceBatches).toHaveLength(1);
   });

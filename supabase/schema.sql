@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS supermarket_products (
   supermarket_id UUID REFERENCES supermarkets(id) ON DELETE CASCADE,
   external_sku TEXT NOT NULL,
   ean_barcode TEXT,
+  brand TEXT,
   raw_name TEXT NOT NULL,
   normalized_search_text TEXT NOT NULL,
   category_name TEXT,
@@ -60,11 +61,28 @@ CREATE INDEX IF NOT EXISTS idx_price_latest
 CREATE INDEX IF NOT EXISTS idx_price_zone_recorded
   ON price_records(store_zone_id, recorded_at DESC);
 
+CREATE TABLE IF NOT EXISTS sync_runs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  supermarket_slug TEXT NOT NULL,
+  postal_code VARCHAR(5) NOT NULL,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ,
+  status TEXT NOT NULL CHECK (status IN ('running', 'ok', 'error')),
+  products_fetched INTEGER NOT NULL DEFAULT 0,
+  products_upserted INTEGER NOT NULL DEFAULT 0,
+  prices_inserted INTEGER NOT NULL DEFAULT 0,
+  error_message TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_sync_runs_lookup
+  ON sync_runs(supermarket_slug, postal_code, status, finished_at DESC);
+
 -- Row Level Security (lectura pública con anon/authenticated; escritura solo con service_role)
 ALTER TABLE supermarkets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE store_zones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE supermarket_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE price_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sync_runs ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public read supermarkets" ON supermarkets;
 CREATE POLICY "Public read supermarkets"
@@ -81,3 +99,7 @@ CREATE POLICY "Public read supermarket_products"
 DROP POLICY IF EXISTS "Public read price_records" ON price_records;
 CREATE POLICY "Public read price_records"
   ON price_records FOR SELECT TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "Public read sync_runs" ON sync_runs;
+CREATE POLICY "Public read sync_runs"
+  ON sync_runs FOR SELECT TO anon, authenticated USING (true);

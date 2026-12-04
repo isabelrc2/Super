@@ -61,13 +61,17 @@ const UNIT_BASE: Record<PackUnit, UnitType> = {
   capsulas: 'ud',
 };
 
-const PACK_REGEX =
-  /(\d+)\s*x\s*(\d+(?:[.,]\d+)?)\s*(kg|gr|g|l|ml|cl|uds|ud|unidades|rollos|capsulas)\b/;
-const WEIGHT_REGEX = /(\d+(?:[.,]\d+)?)\s*(kg|gr|g)\b/;
-const VOLUME_REGEX = /(\d+(?:[.,]\d+)?)\s*(l|ml|cl)\b/;
-const UNITS_REGEX = /(\d+)\s*(ud|uds|unidades|rollos|capsulas)\b/;
-const WHITE_LABEL_REGEX =
-  /\b(?:el\s+mercado|bosque\s+verde|hacendado|carrefour|deliplus|dia)\b/g;
+const NUM_PART = '(?:\\d+(?:\\.\\d{3})+|\\d+(?:[.,]\\d+)?)';
+const PACK_REGEX = new RegExp(
+  `(\\d+)\\s*x\\s*(${NUM_PART})\\s*(kg|gr|g|l|ml|cl|uds|ud|unidades|rollos|capsulas)\\b`,
+);
+const WEIGHT_REGEX = new RegExp(`(${NUM_PART})\\s*(kg|gr|g)\\b`);
+const VOLUME_REGEX = new RegExp(`(${NUM_PART})\\s*(l|ml|cl)\\b`);
+const UNITS_REGEX = /(\d+(?:\.\d{3})*)\s*(ud|uds|unidades|rollos|capsulas)\b/;
+const THOUSANDS_DOT_REGEX = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
+const NON_DIA_WHITE_LABEL_REGEX =
+  /\b(?:el\s+mercado|bosque\s+verde|hacendado|carrefour|deliplus)\b/g;
+const DIA_BRAND_OR_PHRASE_REGEX = /\b(del|de|al|cada)\s+dia\b|\bdia\b/g;
 
 export function stripAccents(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -77,7 +81,21 @@ function round4(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
-function toNum(raw: string): number {
+function toNum(raw: string, unit?: PackUnit): number {
+  if (
+    unit &&
+    (unit === 'g' ||
+      unit === 'gr' ||
+      unit === 'ml' ||
+      unit === 'ud' ||
+      unit === 'uds' ||
+      unit === 'unidades' ||
+      unit === 'rollos' ||
+      unit === 'capsulas') &&
+    THOUSANDS_DOT_REGEX.test(raw)
+  ) {
+    return Number(raw.replace(/\./g, ''));
+  }
   return Number(raw.replace(',', '.'));
 }
 
@@ -99,28 +117,29 @@ export function extractQuantityAndUnit(rawName: string): QuantityAndUnit | null 
   const packMatch = PACK_REGEX.exec(text);
   if (packMatch) {
     const count = Number(packMatch[1]);
-    const amount = toNum(packMatch[2]);
     const unitKey = packMatch[3] as PackUnit;
+    const amount = toNum(packMatch[2], unitKey);
     return buildResult(count * amount * UNIT_FACTORS[unitKey], UNIT_BASE[unitKey]);
   }
 
   const weightMatch = WEIGHT_REGEX.exec(text);
   if (weightMatch) {
-    const amount = toNum(weightMatch[1]);
     const unitKey = weightMatch[2] as 'kg' | 'gr' | 'g';
+    const amount = toNum(weightMatch[1], unitKey);
     return buildResult(amount * UNIT_FACTORS[unitKey], 'kg');
   }
 
   const volumeMatch = VOLUME_REGEX.exec(text);
   if (volumeMatch) {
-    const amount = toNum(volumeMatch[1]);
     const unitKey = volumeMatch[2] as 'l' | 'ml' | 'cl';
+    const amount = toNum(volumeMatch[1], unitKey);
     return buildResult(amount * UNIT_FACTORS[unitKey], 'l');
   }
 
   const unitsMatch = UNITS_REGEX.exec(text);
   if (unitsMatch) {
-    const amount = toNum(unitsMatch[1]);
+    const unitKey = unitsMatch[2] as 'ud' | 'uds' | 'unidades' | 'rollos' | 'capsulas';
+    const amount = toNum(unitsMatch[1], unitKey);
     return buildResult(amount, 'ud');
   }
 
@@ -187,8 +206,14 @@ export function normalizeUnitType(
  * sin marcas blancas y con espacios colapsados.
  */
 export function normalizeSearchText(rawName: string): string {
-  return stripAccents(rawName.toLowerCase())
-    .replace(WHITE_LABEL_REGEX, ' ')
+  const withoutDiaBrand = rawName
+    .toLowerCase()
+    .replace(DIA_BRAND_OR_PHRASE_REGEX, (match, prep?: string) =>
+      prep ? match : ' ',
+    );
+
+  return stripAccents(withoutDiaBrand)
+    .replace(NON_DIA_WHITE_LABEL_REGEX, ' ')
     .replace(/[^a-z0-9.,\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

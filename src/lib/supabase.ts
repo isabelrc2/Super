@@ -13,6 +13,10 @@ export type {
   SupermarketProduct,
   SupermarketProductInsert,
   SupermarketSlug,
+  SyncRun,
+  SyncRunInsert,
+  SyncRunStatus,
+  SyncRunUpdate,
   UnitType,
 } from '@/types/database';
 

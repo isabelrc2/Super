@@ -2,26 +2,49 @@ import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
   getSupabaseAdminClient,
-  type PriceRecordInsert,
-  type SupermarketProductInsert,
   type TypedSupabaseClient,
   type UnitType,
 } from '../src/lib/supabase';
-import {
-  extractQuantityAndUnit,
-  normalizeSearchText,
-  normalizeUnitType,
-  resolveUnitPrice,
-  type QuantityAndUnit,
-} from './normalizer';
+import { ingestProducts, normalizeRawProduct } from './lib/ingest';
+import type { IngestResult, RawSupermarketProduct } from './lib/types';
 
 const MERCADONA_BASE_URL = 'https://tienda.mercadona.es/api';
 const DEFAULT_POSTAL_CODE = '28010';
 const FALLBACK_WAREHOUSE = 'mad1';
 const MIN_DELAY_MS = 1000;
 const MAX_DELAY_MS = 2000;
-const RECENT_PRICE_WINDOW_MS = 15 * 60 * 1000;
-const UPSERT_CHUNK_SIZE = 200;
+
+export const PROVINCE_WAREHOUSE_MAP: Record<string, string> = {
+  '28': 'mad1',
+  '08': 'bcn1',
+  '46': 'vlc1',
+  '41': 'svq1',
+  '29': 'agp1',
+  '03': 'alc1',
+  '50': 'zgz1',
+  '48': 'bio1',
+  '15': 'cor1',
+  '30': 'mur1',
+  '07': 'pmi1',
+  '35': 'lpa1',
+  '38': 'tfe1',
+  '47': 'vll1',
+};
+
+export function resolveFallbackWarehouseByPostalCode(
+  postalCode: string,
+): string {
+  const prefix = postalCode.trim().slice(0, 2);
+  return PROVINCE_WAREHOUSE_MAP[prefix] ?? FALLBACK_WAREHOUSE;
+}
+
+const MERCADONA_WHITE_LABELS = [
+  'Hacendado',
+  'Deliplus',
+  'Bosque Verde',
+  'Compy',
+  'BabySmile',
+] as const;
 
 const DEFAULT_HEADERS: Record<string, string> = {
   Accept: 'application/json',
@@ -34,6 +57,7 @@ export type SleepLike = (ms: number) => Promise<void>;
 
 export type MercadonaCliOptions = {
   postalCode: string;
+  warehouse?: string;
   limitCategories?: number;
   dryRun: boolean;
   forcePrices: boolean;
@@ -60,6 +84,7 @@ export type MercadonaPriceInstructions = {
 export type MercadonaRawProduct = {
   id: string | number;
   display_name?: string | null;
+  brand?: string | null;
   thumbnail?: string | null;
   share_url?: string | null;
   ean?: string | number | null;
@@ -96,7 +121,7 @@ export type MappedMercadonaProduct = {
 
 export type WarehouseResolution = {
   warehouse: string;
-  source: 'api_body' | 'api_cookie' | 'fallback';
+  source: 'api_body' | 'api_cookie' | 'cli_override' | 'fallback';
   status?: number;
 };
 
@@ -105,6 +130,18 @@ export type PersistMercadonaSummary = {
   productsUpserted: number;
   priceRecordsInserted: number;
   priceRecordsSkippedRecent: number;
+};
+
+export type MercadonaFetchResult = {
+  postalCode: string;
+  warehouse: string;
+  warehouseSource: WarehouseResolution['source'];
+  categoriesRequested: number;
+  productsFetched: number;
+  productsDiscarded: number;
+  unrecognizedReferenceFormats: Record<string, number>;
+  rawProducts: RawSupermarketProduct[];
+  sampleProducts: MappedMercadonaProduct[];
 };
 
 export type MercadonaSyncSummary = {
@@ -117,13 +154,11 @@ export type MercadonaSyncSummary = {
   productsDiscarded: number;
   unrecognizedReferenceFormats: Record<string, number>;
   dryRun: boolean;
+  rawProducts: RawSupermarketProduct[];
+  ingest?: IngestResult;
   persistence?: PersistMercadonaSummary;
   sampleProducts: MappedMercadonaProduct[];
 };
-
-function round4(value: number): number {
-  return Math.round(value * 10000) / 10000;
-}
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -137,6 +172,44 @@ function toPositiveNumber(value: unknown): number | null {
     typeof value === 'string' ? value.trim().replace(',', '.') : value;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function inferMercadonaBrand(
+  raw: MercadonaRawProduct,
+  displayName: string,
+): string | null {
+  const explicit = raw.brand?.trim();
+  if (explicit) {
+    return explicit;
+  }
+  const lower = displayName.toLowerCase();
+  for (const label of MERCADONA_WHITE_LABELS) {
+    if (lower.includes(label.toLowerCase())) {
+      return label;
+    }
+  }
+  return null;
+}
+
+function buildPackSizeText(
+  instructions: MercadonaPriceInstructions | null | undefined,
+): string | null {
+  if (!instructions) {
+    return null;
+  }
+
+  const unitSize = toPositiveNumber(instructions.unit_size);
+  const sizeFormat = instructions.size_format?.trim();
+  if (unitSize !== null && sizeFormat) {
+    return `${unitSize} ${sizeFormat}`;
+  }
+
+  const totalUnits = toPositiveNumber(instructions.total_units);
+  if (totalUnits !== null) {
+    return `${totalUnits} ud`;
+  }
+
+  return null;
 }
 
 export function randomDelayMs(
@@ -153,9 +226,11 @@ export const defaultSleep: SleepLike = (ms) =>
 
 /**
  * Parsea los argumentos CLI para `workers/sync-mercadona.ts`.
+ * Acepta tanto `--cp=28010` como `--postal-code=28010`.
  */
 export function parseMercadonaCliArgs(argv: string[]): MercadonaCliOptions {
   let postalCode = DEFAULT_POSTAL_CODE;
+  let warehouse: string | undefined;
   let limitCategories: number | undefined;
   let dryRun = false;
   let forcePrices = false;
@@ -171,14 +246,25 @@ export function parseMercadonaCliArgs(argv: string[]): MercadonaCliOptions {
       continue;
     }
 
-    if (arg.startsWith('--postal-code=')) {
-      const value = arg.slice('--postal-code='.length).trim();
+    if (arg.startsWith('--cp=') || arg.startsWith('--postal-code=')) {
+      const value = arg.slice(arg.indexOf('=') + 1).trim();
       if (!/^\d{5}$/.test(value)) {
         throw new Error(
           `Código postal inválido: "${value}". Debe tener exactamente 5 dígitos.`,
         );
       }
       postalCode = value;
+      continue;
+    }
+
+    if (arg.startsWith('--warehouse=')) {
+      const value = arg.slice('--warehouse='.length).trim().toLowerCase();
+      if (!/^[a-z0-9_-]+$/.test(value)) {
+        throw new Error(
+          `Valor inválido para --warehouse: "${value}". Usa un código alfanumérico (ej. mad1, bcn1, vlc1).`,
+        );
+      }
+      warehouse = value;
       continue;
     }
 
@@ -201,6 +287,7 @@ export function parseMercadonaCliArgs(argv: string[]): MercadonaCliOptions {
 
   return {
     postalCode,
+    ...(warehouse ? { warehouse } : {}),
     limitCategories,
     dryRun,
     forcePrices,
@@ -294,13 +381,13 @@ export async function resolveMercadonaWarehouse(
     }
 
     return {
-      warehouse: FALLBACK_WAREHOUSE,
+      warehouse: resolveFallbackWarehouseByPostalCode(postalCode),
       source: 'fallback',
       status: response.status,
     };
   } catch {
     return {
-      warehouse: FALLBACK_WAREHOUSE,
+      warehouse: resolveFallbackWarehouseByPostalCode(postalCode),
       source: 'fallback',
     };
   }
@@ -398,105 +485,19 @@ export function extractCategoryProducts(
   return collected;
 }
 
-function resolveMercadonaReferencePricing(
-  referenceFormat: string | null | undefined,
-  referencePriceRaw: string | number | null | undefined,
-): {
-  unitType: UnitType | null;
-  officialUnitPrice: number | null;
-  unrecognizedFormat?: string;
-} {
-  const refPrice = toPositiveNumber(referencePriceRaw);
-  const directUnit = normalizeUnitType(referenceFormat);
-
-  if (directUnit) {
-    return {
-      unitType: directUnit,
-      officialUnitPrice: refPrice !== null ? round4(refPrice) : null,
-    };
-  }
-
-  if (!referenceFormat || !referenceFormat.trim()) {
-    return { unitType: null, officialUnitPrice: null };
-  }
-
-  const normalized = referenceFormat.trim().toLowerCase().replace(/\s+/g, ' ');
-
-  if (
-    normalized === '100 g' ||
-    normalized === '100g' ||
-    normalized === '100 gr' ||
-    normalized === '100gr'
-  ) {
-    return {
-      unitType: 'kg',
-      officialUnitPrice: refPrice !== null ? round4(refPrice * 10) : null,
-    };
-  }
-
-  if (
-    normalized === '100 ml' ||
-    normalized === '100ml' ||
-    normalized === '10 cl' ||
-    normalized === '10cl'
-  ) {
-    return {
-      unitType: 'l',
-      officialUnitPrice: refPrice !== null ? round4(refPrice * 10) : null,
-    };
-  }
-
-  if (normalized === 'dc' || normalized === 'docena') {
-    return {
-      unitType: 'ud',
-      officialUnitPrice: refPrice !== null ? round4(refPrice / 12) : null,
-    };
-  }
-
-  return {
-    unitType: null,
-    officialUnitPrice: null,
-    unrecognizedFormat: referenceFormat.trim(),
-  };
-}
-
-function extractQuantityFromPriceInstructions(
-  instructions: MercadonaPriceInstructions | null | undefined,
-): QuantityAndUnit | null {
-  if (!instructions) {
-    return null;
-  }
-
-  const unitSize = toPositiveNumber(instructions.unit_size);
-  const sizeFormat = instructions.size_format?.trim();
-
-  if (unitSize !== null && sizeFormat) {
-    const parsed = extractQuantityAndUnit(`${unitSize} ${sizeFormat}`);
-    if (parsed) {
-      return parsed;
-    }
-  }
-
-  const totalUnits = toPositiveNumber(instructions.total_units);
-  if (totalUnits !== null) {
-    return { quantity: round4(totalUnits), unit: 'ud' };
-  }
-
-  return null;
-}
-
 /**
- * Mapea un producto crudo de la API de Mercadona al modelo interno del MVP.
+ * Convierte un producto crudo de la API de Mercadona al contrato común `RawSupermarketProduct`.
  * Devuelve `null` si faltan campos esenciales (`id`, `display_name` o precio válido).
  */
-export function mapMercadonaProduct(
+export function toRawMercadonaProduct(
   raw: MercadonaRawProduct,
   categoryName: string | null = null,
-): MappedMercadonaProduct | null {
-  const externalSku = String(raw.id ?? '').trim();
-  const rawName = raw.display_name?.trim() ?? '';
+  postalCode = DEFAULT_POSTAL_CODE,
+): RawSupermarketProduct | null {
+  const externalId = String(raw.id ?? '').trim();
+  const name = raw.display_name?.trim() ?? '';
 
-  if (!externalSku || !rawName) {
+  if (!externalId || !name) {
     return null;
   }
 
@@ -509,257 +510,87 @@ export function mapMercadonaProduct(
     return null;
   }
 
-  const price = round2(priceRaw);
-  const quantity =
-    extractQuantityAndUnit(rawName) ??
-    extractQuantityFromPriceInstructions(instructions);
-
-  const refPricing = resolveMercadonaReferencePricing(
-    instructions?.reference_format,
-    instructions?.reference_price,
-  );
-
-  const unitPrice = resolveUnitPrice({
-    price,
-    officialUnitPrice: refPricing.officialUnitPrice,
-    quantity,
-  });
-
-  const unitType = refPricing.unitType ?? quantity?.unit ?? null;
-
   return {
-    external_sku: externalSku,
-    ean_barcode:
+    supermarketSlug: 'mercadona',
+    externalId,
+    ean:
       raw.ean !== undefined && raw.ean !== null && String(raw.ean).trim()
         ? String(raw.ean).trim()
         : null,
-    raw_name: rawName,
-    normalized_search_text: normalizeSearchText(rawName),
-    category_name: categoryName,
-    image_url: raw.thumbnail?.trim() || null,
-    product_url: raw.share_url?.trim() || null,
-    net_quantity: quantity?.quantity ?? null,
-    unit_type: unitType,
-    price,
-    unit_price: unitPrice,
-    ...(refPricing.unrecognizedFormat
-      ? { unrecognizedReferenceFormat: refPricing.unrecognizedFormat }
+    name,
+    brand: inferMercadonaBrand(raw, name),
+    price: round2(priceRaw),
+    referencePrice: toPositiveNumber(instructions?.reference_price),
+    referenceFormat: instructions?.reference_format?.trim() || null,
+    packSizeText: buildPackSizeText(instructions),
+    categoryPath: categoryName,
+    imageUrl: raw.thumbnail?.trim() || null,
+    productUrl: raw.share_url?.trim() || null,
+    postalCode,
+  };
+}
+
+/**
+ * Mapea un producto crudo de la API de Mercadona al modelo normalizado interno
+ * delegando en `toRawMercadonaProduct` + `normalizeRawProduct`.
+ */
+export function mapMercadonaProduct(
+  raw: MercadonaRawProduct,
+  categoryName: string | null = null,
+  postalCode = DEFAULT_POSTAL_CODE,
+): MappedMercadonaProduct | null {
+  const rawProduct = toRawMercadonaProduct(raw, categoryName, postalCode);
+  if (!rawProduct) {
+    return null;
+  }
+
+  const normalized = normalizeRawProduct(rawProduct);
+  if (!normalized) {
+    return null;
+  }
+
+  return {
+    external_sku: normalized.external_sku,
+    ean_barcode: normalized.ean_barcode,
+    raw_name: normalized.raw_name,
+    normalized_search_text: normalized.normalized_search_text,
+    category_name: normalized.category_name,
+    image_url: normalized.image_url,
+    product_url: normalized.product_url,
+    net_quantity: normalized.net_quantity,
+    unit_type: normalized.unit_type,
+    price: normalized.price,
+    unit_price: normalized.unit_price,
+    ...(normalized.unrecognizedReferenceFormat
+      ? { unrecognizedReferenceFormat: normalized.unrecognizedReferenceFormat }
       : {}),
   };
 }
 
-function chunkArray<T>(items: T[], chunkSize: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += chunkSize) {
-    chunks.push(items.slice(i, i + chunkSize));
-  }
-  return chunks;
-}
-
 /**
- * Persiste zona, productos y registros de precio de Mercadona en Supabase.
- * Evita duplicar `price_records` idénticos dentro de los últimos 15 minutos
- * salvo que `forcePrices` sea `true`.
+ * Descarga el catálogo de Mercadona y devuelve `RawSupermarketProduct[]`
+ * listos para pasar al pipeline compartido `workers/lib/ingest.ts`.
  */
-export async function persistMercadonaProducts(
-  supabase: TypedSupabaseClient,
-  params: {
-    postalCode: string;
-    warehouse: string;
-    products: MappedMercadonaProduct[];
-    forcePrices?: boolean;
-    now?: Date;
-  },
-): Promise<PersistMercadonaSummary> {
-  const now = params.now ?? new Date();
-  const nowIso = now.toISOString();
-
-  const { data: supermarket, error: supermarketError } = await supabase
-    .from('supermarkets')
-    .select('id')
-    .eq('slug', 'mercadona')
-    .single();
-
-  if (supermarketError || !supermarket) {
-    throw new Error(
-      `No se encontró el supermercado "mercadona" en la tabla supermarkets: ${
-        supermarketError?.message ?? 'sin resultados'
-      }`,
-    );
-  }
-
-  const { data: storeZone, error: zoneError } = await supabase
-    .from('store_zones')
-    .upsert(
-      {
-        supermarket_id: supermarket.id,
-        postal_code: params.postalCode,
-        external_store_id: params.warehouse,
-      },
-      { onConflict: 'supermarket_id,postal_code' },
-    )
-    .select('id')
-    .single();
-
-  if (zoneError || !storeZone) {
-    throw new Error(
-      `Error guardando store_zone para CP ${params.postalCode}: ${
-        zoneError?.message ?? 'sin id'
-      }`,
-    );
-  }
-
-  if (params.products.length === 0) {
-    return {
-      storeZoneId: storeZone.id,
-      productsUpserted: 0,
-      priceRecordsInserted: 0,
-      priceRecordsSkippedRecent: 0,
-    };
-  }
-
-  const skuToProductId = new Map<string, string>();
-  const productRows: SupermarketProductInsert[] = params.products.map((p) => ({
-    supermarket_id: supermarket.id,
-    external_sku: p.external_sku,
-    ean_barcode: p.ean_barcode,
-    raw_name: p.raw_name,
-    normalized_search_text: p.normalized_search_text,
-    category_name: p.category_name,
-    image_url: p.image_url,
-    product_url: p.product_url,
-    net_quantity: p.net_quantity,
-    unit_type: p.unit_type,
-    last_seen_at: nowIso,
-  }));
-
-  for (const batch of chunkArray(productRows, UPSERT_CHUNK_SIZE)) {
-    const { data: upserted, error: upsertError } = await supabase
-      .from('supermarket_products')
-      .upsert(batch, { onConflict: 'supermarket_id,external_sku' })
-      .select('id, external_sku');
-
-    if (upsertError) {
-      throw new Error(
-        `Error en upsert de supermarket_products: ${upsertError.message}`,
-      );
-    }
-
-    for (const row of upserted ?? []) {
-      skuToProductId.set(row.external_sku, row.id);
-    }
-  }
-
-  const productIds = Array.from(skuToProductId.values());
-  const latestRecentByProductId = new Map<
-    string,
-    { price: number; unit_price: number | null }
-  >();
-
-  if (!params.forcePrices && productIds.length > 0) {
-    const cutoffIso = new Date(
-      now.getTime() - RECENT_PRICE_WINDOW_MS,
-    ).toISOString();
-
-    for (const idBatch of chunkArray(productIds, UPSERT_CHUNK_SIZE)) {
-      const { data: recentRows, error: recentError } = await supabase
-        .from('price_records')
-        .select('supermarket_product_id, price, unit_price, recorded_at')
-        .eq('store_zone_id', storeZone.id)
-        .in('supermarket_product_id', idBatch)
-        .gte('recorded_at', cutoffIso)
-        .order('recorded_at', { ascending: false });
-
-      if (recentError) {
-        throw new Error(
-          `Error consultando price_records recientes: ${recentError.message}`,
-        );
-      }
-
-      for (const row of recentRows ?? []) {
-        if (
-          row.supermarket_product_id &&
-          !latestRecentByProductId.has(row.supermarket_product_id)
-        ) {
-          latestRecentByProductId.set(row.supermarket_product_id, {
-            price: Number(row.price),
-            unit_price:
-              row.unit_price === null ? null : Number(row.unit_price),
-          });
-        }
-      }
-    }
-  }
-
-  const pricesToInsert: PriceRecordInsert[] = [];
-  let priceRecordsSkippedRecent = 0;
-
-  for (const product of params.products) {
-    const productId = skuToProductId.get(product.external_sku);
-    if (!productId) {
-      continue;
-    }
-
-    const recent = latestRecentByProductId.get(productId);
-    if (
-      recent &&
-      recent.price === product.price &&
-      recent.unit_price === product.unit_price
-    ) {
-      priceRecordsSkippedRecent += 1;
-      continue;
-    }
-
-    pricesToInsert.push({
-      supermarket_product_id: productId,
-      store_zone_id: storeZone.id,
-      price: product.price,
-      unit_price: product.unit_price,
-      source_updated_at: nowIso,
-      recorded_at: nowIso,
-    });
-  }
-
-  for (const batch of chunkArray(pricesToInsert, UPSERT_CHUNK_SIZE)) {
-    const { error: priceError } = await supabase
-      .from('price_records')
-      .insert(batch);
-
-    if (priceError) {
-      throw new Error(`Error insertando price_records: ${priceError.message}`);
-    }
-  }
-
-  return {
-    storeZoneId: storeZone.id,
-    productsUpserted: skuToProductId.size,
-    priceRecordsInserted: pricesToInsert.length,
-    priceRecordsSkippedRecent,
-  };
-}
-
-/**
- * Ejecuta la sincronización completa de Mercadona (descarga, normalización y persistencia opcional).
- */
-export async function runMercadonaSync(
-  options: MercadonaCliOptions,
+export async function fetchMercadonaProducts(
+  options: Pick<
+    MercadonaCliOptions,
+    'postalCode' | 'warehouse' | 'limitCategories'
+  >,
   deps: {
     fetchFn?: FetchLike;
     sleepFn?: SleepLike;
-    supabase?: TypedSupabaseClient;
     logger?: Pick<Console, 'log' | 'warn'>;
     randomFn?: () => number;
   } = {},
-): Promise<MercadonaSyncSummary> {
+): Promise<MercadonaFetchResult> {
   const fetchFn = deps.fetchFn ?? fetch;
   const sleepFn = deps.sleepFn ?? defaultSleep;
   const logger = deps.logger ?? console;
   const randomFn = deps.randomFn ?? Math.random;
 
-  const warehouseRes = await resolveMercadonaWarehouse(
-    options.postalCode,
-    fetchFn,
-  );
+  const warehouseRes: WarehouseResolution = options.warehouse
+    ? { warehouse: options.warehouse, source: 'cli_override' }
+    : await resolveMercadonaWarehouse(options.postalCode, fetchFn);
   logger.log(
     `[Mercadona] CP ${options.postalCode} -> warehouse="${warehouseRes.warehouse}" (origen: ${warehouseRes.source}${
       warehouseRes.status ? `, HTTP ${warehouseRes.status}` : ''
@@ -792,7 +623,8 @@ export async function runMercadonaSync(
     }`,
   );
 
-  const mappedBySku = new Map<string, MappedMercadonaProduct>();
+  const rawByExternalId = new Map<string, RawSupermarketProduct>();
+  const sampleProducts: MappedMercadonaProduct[] = [];
   const unrecognizedReferenceFormats: Record<string, number> = {};
   let productsFetched = 0;
   let productsDiscarded = 0;
@@ -817,42 +649,55 @@ export async function runMercadonaSync(
     productsFetched += rawEntries.length;
 
     for (const entry of rawEntries) {
-      const mapped = mapMercadonaProduct(entry.product, entry.categoryName);
-      if (!mapped) {
+      const rawProduct = toRawMercadonaProduct(
+        entry.product,
+        entry.categoryName,
+        options.postalCode,
+      );
+      if (!rawProduct) {
         productsDiscarded += 1;
         continue;
       }
-      if (mapped.unrecognizedReferenceFormat) {
-        unrecognizedReferenceFormats[mapped.unrecognizedReferenceFormat] =
-          (unrecognizedReferenceFormats[mapped.unrecognizedReferenceFormat] ??
+
+      const normalized = normalizeRawProduct(rawProduct);
+      if (!normalized) {
+        productsDiscarded += 1;
+        continue;
+      }
+
+      if (normalized.unrecognizedReferenceFormat) {
+        unrecognizedReferenceFormats[normalized.unrecognizedReferenceFormat] =
+          (unrecognizedReferenceFormats[normalized.unrecognizedReferenceFormat] ??
             0) + 1;
       }
-      mappedBySku.set(mapped.external_sku, mapped);
+
+      rawByExternalId.set(rawProduct.externalId, rawProduct);
+
+      if (sampleProducts.length < 5) {
+        sampleProducts.push({
+          external_sku: normalized.external_sku,
+          ean_barcode: normalized.ean_barcode,
+          raw_name: normalized.raw_name,
+          normalized_search_text: normalized.normalized_search_text,
+          category_name: normalized.category_name,
+          image_url: normalized.image_url,
+          product_url: normalized.product_url,
+          net_quantity: normalized.net_quantity,
+          unit_type: normalized.unit_type,
+          price: normalized.price,
+          unit_price: normalized.unit_price,
+          ...(normalized.unrecognizedReferenceFormat
+            ? {
+                unrecognizedReferenceFormat:
+                  normalized.unrecognizedReferenceFormat,
+              }
+            : {}),
+        });
+      }
     }
 
     logger.log(
       `[Mercadona] Categoría ${leaf.id} (${leaf.name}): ${rawEntries.length} productos leídos`,
-    );
-  }
-
-  const products = Array.from(mappedBySku.values());
-  let persistence: PersistMercadonaSummary | undefined;
-
-  if (!options.dryRun) {
-    const supabase = deps.supabase ?? getSupabaseAdminClient();
-    persistence = await persistMercadonaProducts(supabase, {
-      postalCode: options.postalCode,
-      warehouse: warehouseRes.warehouse,
-      products,
-      forcePrices: options.forcePrices,
-    });
-
-    logger.log(
-      `[Mercadona] Persistencia Supabase OK -> store_zone=${persistence.storeZoneId}, productos=${persistence.productsUpserted}, precios_insertados=${persistence.priceRecordsInserted}, omitidos_recientes=${persistence.priceRecordsSkippedRecent}`,
-    );
-  } else {
-    logger.log(
-      `[Mercadona] Modo --dry-run activo: ${products.length} productos mapeados (sin escritura en Supabase).`,
     );
   }
 
@@ -862,12 +707,84 @@ export async function runMercadonaSync(
     warehouseSource: warehouseRes.source,
     categoriesRequested: leafCategories.length,
     productsFetched,
-    productsMapped: products.length,
     productsDiscarded,
     unrecognizedReferenceFormats,
+    rawProducts: Array.from(rawByExternalId.values()),
+    sampleProducts,
+  };
+}
+
+/**
+ * Ejecuta la sincronización completa de Mercadona (descarga -> `RawSupermarketProduct[]`
+ * y persistencia delegada a `workers/lib/ingest.ts`).
+ */
+export async function runMercadonaSync(
+  options: MercadonaCliOptions,
+  deps: {
+    fetchFn?: FetchLike;
+    sleepFn?: SleepLike;
+    supabase?: TypedSupabaseClient;
+    logger?: Pick<Console, 'log' | 'warn'>;
+    randomFn?: () => number;
+    now?: Date;
+  } = {},
+): Promise<MercadonaSyncSummary> {
+  const logger = deps.logger ?? console;
+  const fetched = await fetchMercadonaProducts(options, {
+    fetchFn: deps.fetchFn,
+    sleepFn: deps.sleepFn,
+    logger,
+    randomFn: deps.randomFn,
+  });
+
+  let ingest: IngestResult | undefined;
+  let persistence: PersistMercadonaSummary | undefined;
+
+  if (!options.dryRun) {
+    const supabase = deps.supabase ?? getSupabaseAdminClient();
+    ingest = await ingestProducts(supabase, fetched.rawProducts, {
+      supermarketSlug: 'mercadona',
+      postalCode: options.postalCode,
+      externalStoreId: fetched.warehouse,
+      productsFetched: fetched.productsFetched,
+      forcePrices: options.forcePrices,
+      now: deps.now,
+    });
+
+    if (ingest.storeZoneId) {
+      persistence = {
+        storeZoneId: ingest.storeZoneId,
+        productsUpserted: ingest.productsUpserted,
+        priceRecordsInserted: ingest.pricesInserted,
+        priceRecordsSkippedRecent: ingest.pricesSkippedUnchanged,
+      };
+    }
+
+    logger.log(
+      `[Mercadona] Ingesta Supabase (${ingest.status}) -> sync_run=${ingest.syncRunId}, store_zone=${
+        ingest.storeZoneId ?? 'n/a'
+      }, productos=${ingest.productsUpserted}, precios_insertados=${ingest.pricesInserted}, omitidos_sin_cambios=${ingest.pricesSkippedUnchanged}`,
+    );
+  } else {
+    logger.log(
+      `[Mercadona] Modo --dry-run activo: ${fetched.rawProducts.length} productos mapeados (sin escritura en Supabase).`,
+    );
+  }
+
+  return {
+    postalCode: fetched.postalCode,
+    warehouse: fetched.warehouse,
+    warehouseSource: fetched.warehouseSource,
+    categoriesRequested: fetched.categoriesRequested,
+    productsFetched: fetched.productsFetched,
+    productsMapped: fetched.rawProducts.length,
+    productsDiscarded: fetched.productsDiscarded,
+    unrecognizedReferenceFormats: fetched.unrecognizedReferenceFormats,
     dryRun: options.dryRun,
+    rawProducts: fetched.rawProducts,
+    ingest,
     persistence,
-    sampleProducts: products.slice(0, 5),
+    sampleProducts: fetched.sampleProducts,
   };
 }
 
@@ -882,12 +799,21 @@ async function main(): Promise<void> {
   const options = parseMercadonaCliArgs(process.argv.slice(2));
   const summary = await runMercadonaSync(options);
 
+  if (summary.ingest?.status === 'error') {
+    console.error(
+      `[Mercadona] Sync finalizado con error: ${summary.ingest.errorMessage ?? 'desconocido'}`,
+    );
+    process.exitCode = 1;
+  }
+
   if (options.dryRun && summary.sampleProducts.length > 0) {
     console.log('[Mercadona] Muestra de productos mapeados:');
     for (const item of summary.sampleProducts) {
       console.log(
         `  - [${item.external_sku}] ${item.raw_name} | ${item.price.toFixed(2)} € | ${
-          item.unit_price !== null ? `${item.unit_price} €/${item.unit_type ?? '?'}` : 'sin unit_price'
+          item.unit_price !== null
+            ? `${item.unit_price} €/${item.unit_type ?? '?'}`
+            : 'sin unit_price'
         } | qty=${item.net_quantity ?? 'null'} ${item.unit_type ?? ''} | search="${item.normalized_search_text}"`,
       );
     }

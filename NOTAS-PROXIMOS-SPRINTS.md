@@ -1,15 +1,28 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada — cierre del Sprint 5).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 6).
+
+## Convenciones de esquema para Fase 2 (Sprints 7–11)
+- La tabla de catálogo creada en Fase 1 es `public.supermarket_products` (equivalente a `products` en la redacción abreviada de `PLAN-FASE2.md`), con clave única `(supermarket_id, external_sku)`, columna de EAN `ean_barcode` (indexada en `idx_products_ean`) y columna `brand` (añadida en `002_sync_runs_and_ean.sql`).
+- Los conectores nuevos (`sync-dia.ts`, `sync-consum.ts`) deben emitir `RawSupermarketProduct[]` (`workers/lib/types.ts`) y persistir exclusivamente a través de `ingestProducts()` (`workers/lib/ingest.ts`), respetando la ventana diferencial de 24 h, el circuit breaker y el registro en `sync_runs`.
+- Los scripts CLI deben aceptar `--cp=28010` (y mantener `--postal-code=28010` por compatibilidad).
+
+## Resuelto en Sprint 6 (Fase 2)
+- Creada migración versionada `supabase/migrations/002_sync_runs_and_ean.sql` (y sincronizado `supabase/schema.sql`), aplicada en Supabase (`gjjdbqttkslohcrobqok`) como `sync_runs_and_ean`: asegura `ean_barcode` + índice `idx_products_ean`, añade `brand TEXT` en `supermarket_products` y crea `sync_runs` con índice `idx_sync_runs_lookup` y RLS de solo `SELECT` para `anon`/`authenticated` (`get_advisors` security: 0 alertas).
+- Actualizados tipos de base de datos en `src/types/database.ts` y `src/lib/supabase.ts` (`SyncRun`, `SyncRunInsert`, `SyncRunUpdate`, `SyncRunStatus` y `brand` en `supermarket_products`).
+- Creados `workers/lib/types.ts` (`RawSupermarketProduct`, `NormalizedIngestProduct`, `IngestOptions`, `IngestResult`) y `workers/lib/ingest.ts` (`ingestProducts`, `normalizeRawProduct`, `resolveReferencePricing`, `recordFailedSyncRun`) con normalización compartida vía `src/lib/normalizer.ts`, escritura diferencial en `price_records` con ventana de 24 h (protegida frente a desfase de reloj y límite de filas) y *circuit breaker* cuando llegan 0 productos válidos.
+- Refactorizado `workers/sync-mercadona.ts` (`toRawMercadonaProduct`, `fetchMercadonaProducts`, soporte `--cp=` y `--warehouse=`, mapa provincial de fallback CP → `warehouse`, delegación total de persistencia a `ingestProducts`) y actualizados tests en `workers/sync-mercadona.test.ts` + nueva suite `workers/lib/ingest.test.ts`.
+- Resueltos los 3 puntos pendientes de Sprints 2–3 del backlog (`Separador de miles` `"1.000 g"`/`"1.500 ml"`/`"1.000 ud"` y falso positivo de marca `"dia"` en `"Menú del día"` / `"Crema de día"` en `src/lib/normalizer.ts`, más `--warehouse=` y mapa provincial CP → `warehouse` en `workers/sync-mercadona.ts`).
+- Validación en vivo: ejecuciones consecutivas de `npm run sync:mercadona -- --limit-categories=2` registraron filas `ok` en `sync_runs` (`85` productos upserted, `82` con `brand` poblado) e insertaron `0` filas nuevas en `price_records` en la re-ejecución inmediata; suite completa de tests, `npm run typecheck` y `npm run build` en verde.
 
 ## Pendiente externo (cuando se conecte un agregador real)
 - [ ] **Variables del agregador:** Rellenar `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY` en `.env.local` cuando se conecte la API real del agregador (hasta entonces el flujo validado usa `npm run sync:aggregator:mock`).
 
 ## Mejoras menores / Backlog (post-Fase 1)
-- [ ] **Separador de miles:** `extractQuantityAndUnit` interpreta el punto como decimal (`"1.000 g"` → `0,001 kg`).
-- [ ] **Falso positivo de marca `"dia"`:** `normalizeSearchText` elimina la palabra suelta `dia` aunque no sea marca (`"menú del día"` → `"menu del"`).
-- [ ] **Mapeo CP → `warehouse` en Mercadona sin sesión:** `PUT /api/customers/postal-code/` devuelve HTTP 401 sin cookies autenticadas y cae al fallback `mad1`; si se ingesta fuera de Madrid en el futuro, añadir flag `--warehouse=` o mapa de prefijos provinciales de CP (`08`→`bcn1`, `46`→`vlc1`, etc.).
-- [ ] **Formatos no estándar de Mercadona en droguería/hogar:** Al ampliar a las 152 categorías completas, revisar `reference_format` como `lv` (lavados) o `m` (metros), que hoy quedan como no reconocidos (`unit_type: null` si tampoco hay peso/volumen) para no mezclarlos con `€/kg|L|ud`.
+- [x] **Separador de miles:** Resuelto en Sprint 6 — `extractQuantityAndUnit` interpreta `[1-9]\d{0,2}(?:\.\d{3})+` como separador de miles en `g`/`gr`/`ml`/`ud` (`"1.000 g"` → `1 kg`, `"1.500 ml"` → `1,5 L`, `"1.000 ud"` → `1000 ud`) sin afectar decimales (`"0.025 kg"`, `"0,4 g"`).
+- [x] **Falso positivo de marca `"dia"`:** Resuelto en Sprint 6 — `normalizeSearchText` conserva `"día"` con tilde y las locuciones temporales (`"del dia"`, `"de dia"`, `"al dia"`, `"cada dia"`) mientras sigue eliminando la marca blanca `"Dia"`.
+- [x] **Mapeo CP → `warehouse` en Mercadona sin sesión:** Resuelto en Sprint 6 — añadido flag `--warehouse=` y mapa provincial de fallback `PROVINCE_WAREHOUSE_MAP` (`08`→`bcn1`, `46`→`vlc1`, `41`→`svq1`, etc.) ante HTTP 401.
+- [ ] **Formatos no estándar de Mercadona en droguería/hogar *(Sprint 7)*:** Al ampliar a las 152 categorías completas, revisar `reference_format` como `lv` (lavados) o `m` (metros), que hoy quedan como no reconocidos (`unit_type: null` si tampoco hay peso/volumen) para no mezclarlos con `€/kg|L|ud`.
 
 ## Resuelto en Sprint 5
 - Extraído el normalizador compartido a `src/lib/normalizer.ts` (reexportado desde `workers/normalizer.ts` sin romper imports ni tests existentes).

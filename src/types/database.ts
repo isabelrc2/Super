@@ -1,6 +1,7 @@
 export type SupermarketSlug = 'mercadona' | 'carrefour' | 'dia';
 export type DataSource = 'direct_internal_api' | 'third_party_aggregator';
 export type UnitType = 'kg' | 'l' | 'ud';
+export type SyncRunStatus = 'running' | 'ok' | 'error';
 
 export type Database = {
   public: {
@@ -61,6 +62,7 @@ export type Database = {
           supermarket_id: string | null;
           external_sku: string;
           ean_barcode: string | null;
+          brand: string | null;
           raw_name: string;
           normalized_search_text: string;
           category_name: string | null;
@@ -75,6 +77,7 @@ export type Database = {
           supermarket_id?: string | null;
           external_sku: string;
           ean_barcode?: string | null;
+          brand?: string | null;
           raw_name: string;
           normalized_search_text: string;
           category_name?: string | null;
@@ -89,6 +92,7 @@ export type Database = {
           supermarket_id?: string | null;
           external_sku?: string;
           ean_barcode?: string | null;
+          brand?: string | null;
           raw_name?: string;
           normalized_search_text?: string;
           category_name?: string | null;
@@ -153,6 +157,45 @@ export type Database = {
           },
         ];
       };
+      sync_runs: {
+        Row: {
+          id: string;
+          supermarket_slug: SupermarketSlug | string;
+          postal_code: string;
+          started_at: string;
+          finished_at: string | null;
+          status: SyncRunStatus;
+          products_fetched: number;
+          products_upserted: number;
+          prices_inserted: number;
+          error_message: string | null;
+        };
+        Insert: {
+          id?: string;
+          supermarket_slug: SupermarketSlug | string;
+          postal_code: string;
+          started_at?: string;
+          finished_at?: string | null;
+          status: SyncRunStatus;
+          products_fetched?: number;
+          products_upserted?: number;
+          prices_inserted?: number;
+          error_message?: string | null;
+        };
+        Update: {
+          id?: string;
+          supermarket_slug?: SupermarketSlug | string;
+          postal_code?: string;
+          started_at?: string;
+          finished_at?: string | null;
+          status?: SyncRunStatus;
+          products_fetched?: number;
+          products_upserted?: number;
+          prices_inserted?: number;
+          error_message?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -174,6 +217,7 @@ export type StoreZone = Database['public']['Tables']['store_zones']['Row'];
 export type SupermarketProduct =
   Database['public']['Tables']['supermarket_products']['Row'];
 export type PriceRecord = Database['public']['Tables']['price_records']['Row'];
+export type SyncRun = Database['public']['Tables']['sync_runs']['Row'];
 
 export type SupermarketInsert =
   Database['public']['Tables']['supermarkets']['Insert'];
@@ -183,3 +227,5 @@ export type SupermarketProductInsert =
   Database['public']['Tables']['supermarket_products']['Insert'];
 export type PriceRecordInsert =
   Database['public']['Tables']['price_records']['Insert'];
+export type SyncRunInsert = Database['public']['Tables']['sync_runs']['Insert'];
+export type SyncRunUpdate = Database['public']['Tables']['sync_runs']['Update'];

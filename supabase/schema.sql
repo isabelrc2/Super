@@ -57,6 +57,9 @@ CREATE INDEX IF NOT EXISTS idx_products_ean
 CREATE INDEX IF NOT EXISTS idx_price_latest
   ON price_records(supermarket_product_id, store_zone_id, recorded_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_price_zone_recorded
+  ON price_records(store_zone_id, recorded_at DESC);
+
 -- Row Level Security (lectura pública con anon/authenticated; escritura solo con service_role)
 ALTER TABLE supermarkets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE store_zones ENABLE ROW LEVEL SECURITY;

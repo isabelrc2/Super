@@ -165,9 +165,9 @@ Mantener los precios actualizados automáticamente cada madrugada sin intervenci
   - Exponer la fecha del último `sync_run` con estado `ok` por supermercado para alimentar la barra de frescura con datos reales.
 
 ### Criterios de aceptación
-- [ ] Workflow `.github/workflows/sync-prices.yml` validado y subido a `origin/master`.
-- [ ] Ejecución manual vía `workflow_dispatch` en GitHub Actions termina en verde usando los Secrets configurados.
-- [ ] La barra de frescura en `/` refleja las fechas reales de `sync_runs`.
+- [x] Workflow `.github/workflows/sync-prices.yml` validado y subido a `origin/master`.
+- [x] Ejecución manual vía `workflow_dispatch` en GitHub Actions termina en verde usando los Secrets configurados.
+- [x] La barra de frescura en `/` refleja las fechas reales de `sync_runs`.
 
 ---
 

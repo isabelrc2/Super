@@ -1,11 +1,23 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 10).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 — Oleada 1 completada con el cierre del Sprint 11).
 
 ## Convenciones de esquema para Fase 2 (Sprints 7–11)
 - La tabla de catálogo creada en Fase 1 es `public.supermarket_products` (equivalente a `products` en la redacción abreviada de `PLAN-FASE2.md`), con clave única `(supermarket_id, external_sku)`, columna de EAN `ean_barcode` (indexada en `idx_products_ean`) y columna `brand` (añadida en `002_sync_runs_and_ean.sql`).
 - Los conectores nuevos (`sync-dia.ts`, `sync-consum.ts`) deben emitir `RawSupermarketProduct[]` (`workers/lib/types.ts`) y persistir exclusivamente a través de `ingestProducts()` (`workers/lib/ingest.ts`), respetando la ventana diferencial de 24 h, el circuit breaker y el registro en `sync_runs`.
 - Los scripts CLI deben aceptar `--cp=28010` (y mantener `--postal-code=28010` por compatibilidad).
+
+## Resuelto en Sprint 11 (Fase 2 — Cierre de Oleada 1)
+- Creado workflow nocturno `.github/workflows/sync-prices.yml`: trigger `cron: '0 3 * * *'` (04:00 CET / 05:00 CEST) + `workflow_dispatch` (`postal_code` default `28010`, `limit_categories` opcional), `concurrency` para evitar solapes, Node 22, validación de GitHub Secrets (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), ejecución secuencial con `continue-on-error: true` por cadena (`sync:mercadona`, `sync:dia`, `sync:consum`), `npm run sync:match` y paso de auditoría (`audit:normalizer` + resumen en `$GITHUB_STEP_SUMMARY` que falla solo si fallan las 3 cadenas o el matching).
+- Creado endpoint `GET /api/health?cp=28010` (`src/app/api/health/route.ts`, `dynamic = 'force-dynamic'`, `Cache-Control: no-store`) y actualizada la capa de frescura en `src/lib/search-service.ts` (`resolveFreshnessFromSyncRuns`, `fetchSupermarketFreshness`) para priorizar el último `sync_runs` con `status = 'ok'` por supermercado y `postal_code` (con fallback a `price_records` únicamente cuando no existe `sync_run` `ok`, p. ej. mocks de Carrefour).
+- Actualizada la barra de frescura en `src/components/PriceComparator.tsx` para reflejar las fechas reales de `sync_runs`, el volumen sincronizado (`productsSynced`) y aviso visual si el último intento tuvo incidencias (`lastSyncStatus === 'error'`).
+- Añadidos tests unitarios en `src/lib/search-service.test.ts` (**`109/109` tests en verde**, `npm run typecheck` OK y `npm run build` OK) y validado en vivo `GET /api/health?cp=28010` (HTTP `200`, `status: "ok"`).
+- Configurados los 3 Secrets en GitHub Actions y verificada la ejecución manual `workflow_dispatch` (`postal_code=28010`, `limit_categories=2`) — Run [`47462490909`](https://github.com/isabelrc2/Super/actions/runs/47462490909) en verde (2m 13s): **Mercadona (`85`), Dia (`11`) y Consum (`522`) respondieron `ok` desde el runner de GitHub sin bloqueos de IP**, con `0` inserciones duplicadas en `price_records` (ventana diferencial 24 h verificada), `sync:match` y `audit:normalizer` en verde.
+- **Criterio de salida para abrir Oleada 2 (Carrefour / Alcampo):**
+  - [x] Más del 90 % del catálogo activo con `unit_price` válido (`99,09 %`).
+  - [x] Productos básicos de la cesta cruzados entre Mercadona, Dia y Consum (`596` grupos en 2+ supermercados, `44` en 3+).
+  - [ ] Monitorizar GitHub Actions durante al menos **7 días consecutivos** sin bloqueos ni incidencias en el cron nocturno antes de abrir la Oleada 2.
+  - Nota menor para mantenimiento: actualizar en futuro `actions/checkout@v4` y `actions/setup-node@v4` a `v5` cuando proceda por aviso de deprecación de Node.js 20 en runners de GitHub.
 
 ## Resuelto en Sprint 10 (Fase 2)
 - Creada migración `supabase/migrations/004_canonical_products.sql` (y sincronizado `supabase/schema.sql`), aplicada en Supabase como `canonical_products_and_trgm`: extensión `pg_trgm` en esquema `extensions`, tabla `canonical_products` con RLS de solo `SELECT` e índice GIN trigram (`idx_canonical_trgm`), columna FK `supermarket_products.canonical_product_id` indexada y RPCs restringidos a `service_role` (`find_canonical_trgm_matches` y `bulk_assign_canonical_products`, `get_advisors` security: 0 alertas).

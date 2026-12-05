@@ -20,54 +20,174 @@ export const WHITE_LABEL_BRANDS = [
   'dia',
 ] as const;
 
-type PackUnit =
-  | 'kg'
-  | 'gr'
-  | 'g'
-  | 'l'
-  | 'ml'
-  | 'cl'
+type WeightUnit = 'kg' | 'kilo' | 'kilos' | 'gr' | 'grs' | 'gramos' | 'g' | 'mg';
+type VolumeUnit = 'l' | 'lt' | 'lts' | 'litro' | 'litros' | 'ml' | 'cl' | 'dl' | 'cc';
+type CountUnit =
   | 'ud'
   | 'uds'
+  | 'u'
+  | 'unid'
+  | 'unidad'
   | 'unidades'
+  | 'rollo'
   | 'rollos'
-  | 'capsulas';
+  | 'capsula'
+  | 'capsulas'
+  | 'pastilla'
+  | 'pastillas'
+  | 'sobre'
+  | 'sobres'
+  | 'bolsa'
+  | 'bolsas'
+  | 'toallita'
+  | 'toallitas'
+  | 'panal'
+  | 'panales'
+  | 'compresa'
+  | 'compresas'
+  | 'tableta'
+  | 'tabletas'
+  | 'monodosis'
+  | 'dosis'
+  | 'ampolla'
+  | 'ampollas'
+  | 'pieza'
+  | 'piezas'
+  | 'huevos'
+  | 'loncha'
+  | 'lonchas'
+  | 'filete'
+  | 'filetes'
+  | 'rodaja'
+  | 'rodajas';
+
+type PackUnit = WeightUnit | VolumeUnit | CountUnit;
+
+const WEIGHT_FACTORS: Record<WeightUnit, number> = {
+  kg: 1,
+  kilo: 1,
+  kilos: 1,
+  gr: 0.001,
+  grs: 0.001,
+  gramos: 0.001,
+  g: 0.001,
+  mg: 0.000001,
+};
+
+const VOLUME_FACTORS: Record<VolumeUnit, number> = {
+  l: 1,
+  lt: 1,
+  lts: 1,
+  litro: 1,
+  litros: 1,
+  dl: 0.1,
+  cl: 0.01,
+  ml: 0.001,
+  cc: 0.001,
+};
+
+const COUNT_UNITS: readonly CountUnit[] = [
+  'unidades',
+  'unidad',
+  'unid',
+  'uds',
+  'ud',
+  'u',
+  'rollos',
+  'rollo',
+  'capsulas',
+  'capsula',
+  'pastillas',
+  'pastilla',
+  'sobres',
+  'sobre',
+  'bolsas',
+  'bolsa',
+  'toallitas',
+  'toallita',
+  'panales',
+  'panal',
+  'compresas',
+  'compresa',
+  'tabletas',
+  'tableta',
+  'monodosis',
+  'dosis',
+  'ampollas',
+  'ampolla',
+  'piezas',
+  'pieza',
+  'huevos',
+  'lonchas',
+  'loncha',
+  'filetes',
+  'filete',
+  'rodajas',
+  'rodaja',
+];
 
 const UNIT_FACTORS: Record<PackUnit, number> = {
-  kg: 1,
-  gr: 0.001,
-  g: 0.001,
-  l: 1,
-  ml: 0.001,
-  cl: 0.01,
-  ud: 1,
-  uds: 1,
-  unidades: 1,
-  rollos: 1,
-  capsulas: 1,
+  ...WEIGHT_FACTORS,
+  ...VOLUME_FACTORS,
+  ...(Object.fromEntries(COUNT_UNITS.map((u) => [u, 1])) as Record<
+    CountUnit,
+    number
+  >),
 };
 
 const UNIT_BASE: Record<PackUnit, UnitType> = {
   kg: 'kg',
+  kilo: 'kg',
+  kilos: 'kg',
   gr: 'kg',
+  grs: 'kg',
+  gramos: 'kg',
   g: 'kg',
+  mg: 'kg',
   l: 'l',
-  ml: 'l',
+  lt: 'l',
+  lts: 'l',
+  litro: 'l',
+  litros: 'l',
+  dl: 'l',
   cl: 'l',
-  ud: 'ud',
-  uds: 'ud',
-  unidades: 'ud',
-  rollos: 'ud',
-  capsulas: 'ud',
+  ml: 'l',
+  cc: 'l',
+  ...(Object.fromEntries(COUNT_UNITS.map((u) => [u, 'ud'])) as Record<
+    CountUnit,
+    UnitType
+  >),
 };
 
+const THOUSANDS_ELIGIBLE_UNITS = new Set<PackUnit>([
+  'g',
+  'gr',
+  'grs',
+  'gramos',
+  'mg',
+  'ml',
+  'cc',
+  ...COUNT_UNITS,
+]);
+
+const WEIGHT_ALT = 'kilos|kilo|kg|gramos|grs|gr|mg|g';
+const VOLUME_ALT = 'litros|litro|lts|lt|ml|cl|dl|cc|l';
+const COUNT_ALT = COUNT_UNITS.join('|');
+const ALL_PACK_ALT = `${WEIGHT_ALT}|${VOLUME_ALT}|${COUNT_ALT}`;
+
 const NUM_PART = '(?:\\d+(?:\\.\\d{3})+|\\d+(?:[.,]\\d+)?)';
+
 const PACK_REGEX = new RegExp(
-  `(\\d+)\\s*x\\s*(${NUM_PART})\\s*(kg|gr|g|l|ml|cl|uds|ud|unidades|rollos|capsulas)\\b`,
+  `(\\d+)\\s*(?:(?:uds?|unid|unidades|u)\\.?\\s*)?x\\s*(${NUM_PART})\\s*(${ALL_PACK_ALT})\\b`,
 );
-const WEIGHT_REGEX = new RegExp(`(${NUM_PART})\\s*(kg|gr|g)\\b`);
-const VOLUME_REGEX = new RegExp(`(${NUM_PART})\\s*(l|ml|cl)\\b`);
-const UNITS_REGEX = /(\d+(?:\.\d{3})*)\s*(ud|uds|unidades|rollos|capsulas)\b/;
+const MIXED_PACK_REGEX = new RegExp(
+  `(?:(\\d+)\\s*x\\s*)?(${NUM_PART})\\s*(${WEIGHT_ALT}|${VOLUME_ALT})\\s*\\+\\s*(?:(\\d+)\\s*x\\s*)?(${NUM_PART})\\s*(${WEIGHT_ALT}|${VOLUME_ALT})\\b`,
+);
+const WEIGHT_REGEX = new RegExp(`(${NUM_PART})\\s*(${WEIGHT_ALT})\\b`);
+const VOLUME_REGEX = new RegExp(`(${NUM_PART})\\s*(${VOLUME_ALT})\\b`);
+const UNITS_REGEX = new RegExp(
+  `(\\d+(?:\\.\\d{3})*)\\s*(${COUNT_ALT})\\b`,
+);
 const THOUSANDS_DOT_REGEX = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
 const NON_DIA_WHITE_LABEL_REGEX =
   /\b(?:el\s+mercado|bosque\s+verde|hacendado|carrefour|deliplus)\b/g;
@@ -84,14 +204,7 @@ function round4(value: number): number {
 function toNum(raw: string, unit?: PackUnit): number {
   if (
     unit &&
-    (unit === 'g' ||
-      unit === 'gr' ||
-      unit === 'ml' ||
-      unit === 'ud' ||
-      unit === 'uds' ||
-      unit === 'unidades' ||
-      unit === 'rollos' ||
-      unit === 'capsulas') &&
+    THOUSANDS_ELIGIBLE_UNITS.has(unit) &&
     THOUSANDS_DOT_REGEX.test(raw)
   ) {
     return Number(raw.replace(/\./g, ''));
@@ -109,10 +222,27 @@ function buildResult(quantity: number, unit: UnitType): QuantityAndUnit | null {
 
 /**
  * Extrae la cantidad neta y la unidad base (`kg`, `l`, `ud`) a partir del nombre
- * comercial de un producto. Prioriza formatos pack sobre formatos simples.
+ * comercial de un producto. Prioriza packs mixtos y packs sobre formatos simples.
  */
 export function extractQuantityAndUnit(rawName: string): QuantityAndUnit | null {
   const text = stripAccents(rawName).toLowerCase();
+
+  const mixedMatch = MIXED_PACK_REGEX.exec(text);
+  if (mixedMatch) {
+    const unit1 = mixedMatch[3] as WeightUnit | VolumeUnit;
+    const unit2 = mixedMatch[6] as WeightUnit | VolumeUnit;
+    if (UNIT_BASE[unit1] === UNIT_BASE[unit2]) {
+      const count1 = mixedMatch[1] ? Number(mixedMatch[1]) : 1;
+      const amount1 = toNum(mixedMatch[2], unit1);
+      const count2 = mixedMatch[4] ? Number(mixedMatch[4]) : 1;
+      const amount2 = toNum(mixedMatch[5], unit2);
+      return buildResult(
+        count1 * amount1 * UNIT_FACTORS[unit1] +
+          count2 * amount2 * UNIT_FACTORS[unit2],
+        UNIT_BASE[unit1],
+      );
+    }
+  }
 
   const packMatch = PACK_REGEX.exec(text);
   if (packMatch) {
@@ -124,21 +254,21 @@ export function extractQuantityAndUnit(rawName: string): QuantityAndUnit | null 
 
   const weightMatch = WEIGHT_REGEX.exec(text);
   if (weightMatch) {
-    const unitKey = weightMatch[2] as 'kg' | 'gr' | 'g';
+    const unitKey = weightMatch[2] as WeightUnit;
     const amount = toNum(weightMatch[1], unitKey);
     return buildResult(amount * UNIT_FACTORS[unitKey], 'kg');
   }
 
   const volumeMatch = VOLUME_REGEX.exec(text);
   if (volumeMatch) {
-    const unitKey = volumeMatch[2] as 'l' | 'ml' | 'cl';
+    const unitKey = volumeMatch[2] as VolumeUnit;
     const amount = toNum(volumeMatch[1], unitKey);
     return buildResult(amount * UNIT_FACTORS[unitKey], 'l');
   }
 
   const unitsMatch = UNITS_REGEX.exec(text);
   if (unitsMatch) {
-    const unitKey = unitsMatch[2] as 'ud' | 'uds' | 'unidades' | 'rollos' | 'capsulas';
+    const unitKey = unitsMatch[2] as CountUnit;
     const amount = toNum(unitsMatch[1], unitKey);
     return buildResult(amount, 'ud');
   }

@@ -5,14 +5,23 @@ import {
   type TypedSupabaseClient,
   type UnitType,
 } from '../src/lib/supabase';
+import {
+  fetchWithRetry,
+  type FetchLike,
+  type SleepLike,
+} from './lib/http';
 import { ingestProducts, normalizeRawProduct } from './lib/ingest';
 import type { IngestResult, RawSupermarketProduct } from './lib/types';
+
+export type { FetchLike, SleepLike };
 
 const MERCADONA_BASE_URL = 'https://tienda.mercadona.es/api';
 const DEFAULT_POSTAL_CODE = '28010';
 const FALLBACK_WAREHOUSE = 'mad1';
-const MIN_DELAY_MS = 1000;
-const MAX_DELAY_MS = 2000;
+const MIN_DELAY_MS = 300;
+const MAX_DELAY_MS = 600;
+const MAX_RETRY_ATTEMPTS = 3;
+const MAX_CATEGORY_FAILURE_RATE = 0.1;
 
 export const PROVINCE_WAREHOUSE_MAP: Record<string, string> = {
   '28': 'mad1',
@@ -51,9 +60,6 @@ const DEFAULT_HEADERS: Record<string, string> = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
 };
-
-export type FetchLike = typeof fetch;
-export type SleepLike = (ms: number) => Promise<void>;
 
 export type MercadonaCliOptions = {
   postalCode: string;
@@ -132,11 +138,20 @@ export type PersistMercadonaSummary = {
   priceRecordsSkippedRecent: number;
 };
 
+export type MercadonaFailedCategory = {
+  id: number;
+  name: string;
+  reason: string;
+};
+
 export type MercadonaFetchResult = {
   postalCode: string;
   warehouse: string;
   warehouseSource: WarehouseResolution['source'];
   categoriesRequested: number;
+  categoriesFailed: number;
+  categoryFailureRate: number;
+  failedCategories: MercadonaFailedCategory[];
   productsFetched: number;
   productsDiscarded: number;
   unrecognizedReferenceFormats: Record<string, number>;
@@ -149,6 +164,8 @@ export type MercadonaSyncSummary = {
   warehouse: string;
   warehouseSource: WarehouseResolution['source'];
   categoriesRequested: number;
+  categoriesFailed: number;
+  categoryFailureRate: number;
   productsFetched: number;
   productsMapped: number;
   productsDiscarded: number;
@@ -205,6 +222,11 @@ function buildPackSizeText(
   }
 
   const totalUnits = toPositiveNumber(instructions.total_units);
+  const packSize = toPositiveNumber(instructions.pack_size);
+  if (instructions.is_pack && totalUnits !== null && packSize !== null && sizeFormat) {
+    return `${totalUnits} x ${packSize} ${sizeFormat}`;
+  }
+
   if (totalUnits !== null) {
     return `${totalUnits} ud`;
   }
@@ -599,9 +621,17 @@ export async function fetchMercadonaProducts(
 
   await sleepFn(randomDelayMs(MIN_DELAY_MS, MAX_DELAY_MS, randomFn));
 
-  const categoriesRes = await fetchFn(
+  const categoriesRes = await fetchWithRetry(
     `${MERCADONA_BASE_URL}/categories/?lang=es&wh=${encodeURIComponent(warehouseRes.warehouse)}`,
     { headers: DEFAULT_HEADERS },
+    {
+      fetchFn,
+      sleepFn,
+      randomFn,
+      logger,
+      maxAttempts: MAX_RETRY_ATTEMPTS,
+      label: 'Mercadona /categories/',
+    },
   );
 
   if (!categoriesRes.ok) {
@@ -626,25 +656,64 @@ export async function fetchMercadonaProducts(
   const rawByExternalId = new Map<string, RawSupermarketProduct>();
   const sampleProducts: MappedMercadonaProduct[] = [];
   const unrecognizedReferenceFormats: Record<string, number> = {};
+  const failedCategories: MercadonaFailedCategory[] = [];
   let productsFetched = 0;
   let productsDiscarded = 0;
 
   for (const leaf of leafCategories) {
     await sleepFn(randomDelayMs(MIN_DELAY_MS, MAX_DELAY_MS, randomFn));
 
-    const detailRes = await fetchFn(
-      `${MERCADONA_BASE_URL}/categories/${leaf.id}/?lang=es&wh=${encodeURIComponent(warehouseRes.warehouse)}`,
-      { headers: DEFAULT_HEADERS },
-    );
+    let detailRes: Response;
+    try {
+      detailRes = await fetchWithRetry(
+        `${MERCADONA_BASE_URL}/categories/${leaf.id}/?lang=es&wh=${encodeURIComponent(warehouseRes.warehouse)}`,
+        { headers: DEFAULT_HEADERS },
+        {
+          fetchFn,
+          sleepFn,
+          randomFn,
+          logger,
+          maxAttempts: MAX_RETRY_ATTEMPTS,
+          label: `Mercadona categoría ${leaf.id} (${leaf.name})`,
+        },
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failedCategories.push({ id: leaf.id, name: leaf.name, reason });
+      logger.warn(
+        `[Mercadona] Categoría ${leaf.id} (${leaf.name}) falló tras ${MAX_RETRY_ATTEMPTS} intentos (${reason}); se omite.`,
+      );
+      continue;
+    }
 
     if (!detailRes.ok) {
+      failedCategories.push({
+        id: leaf.id,
+        name: leaf.name,
+        reason: `HTTP ${detailRes.status}`,
+      });
       logger.warn(
         `[Mercadona] Categoría ${leaf.id} (${leaf.name}) devolvió HTTP ${detailRes.status}; se omite.`,
       );
       continue;
     }
 
-    const detail = (await detailRes.json()) as MercadonaCategoryNode;
+    let detail: MercadonaCategoryNode;
+    try {
+      detail = (await detailRes.json()) as MercadonaCategoryNode;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failedCategories.push({
+        id: leaf.id,
+        name: leaf.name,
+        reason: `JSON inválido: ${reason}`,
+      });
+      logger.warn(
+        `[Mercadona] Categoría ${leaf.id} (${leaf.name}) devolvió JSON inválido; se omite.`,
+      );
+      continue;
+    }
+
     const rawEntries = extractCategoryProducts(detail, leaf.name);
     productsFetched += rawEntries.length;
 
@@ -701,11 +770,24 @@ export async function fetchMercadonaProducts(
     );
   }
 
+  const categoriesFailed = failedCategories.length;
+  const categoryFailureRate =
+    leafCategories.length > 0 ? categoriesFailed / leafCategories.length : 0;
+
+  if (Object.keys(unrecognizedReferenceFormats).length > 0) {
+    logger.log(
+      `[Mercadona] Formatos de referencia no estándar detectados: ${JSON.stringify(unrecognizedReferenceFormats)}`,
+    );
+  }
+
   return {
     postalCode: options.postalCode,
     warehouse: warehouseRes.warehouse,
     warehouseSource: warehouseRes.source,
     categoriesRequested: leafCategories.length,
+    categoriesFailed,
+    categoryFailureRate,
+    failedCategories,
     productsFetched,
     productsDiscarded,
     unrecognizedReferenceFormats,
@@ -737,6 +819,21 @@ export async function runMercadonaSync(
     randomFn: deps.randomFn,
   });
 
+  const exceededFailureThreshold =
+    fetched.categoryFailureRate > MAX_CATEGORY_FAILURE_RATE;
+  const partialErrorSummary = exceededFailureThreshold
+    ? `Error parcial: fallaron ${fetched.categoriesFailed}/${fetched.categoriesRequested} categorías (${(
+        fetched.categoryFailureRate * 100
+      ).toFixed(1)}% > 10%): ${fetched.failedCategories
+        .slice(0, 10)
+        .map((c) => `${c.id}:${c.reason}`)
+        .join(', ')}`
+    : null;
+
+  if (partialErrorSummary) {
+    logger.warn(`[Mercadona] ${partialErrorSummary}`);
+  }
+
   let ingest: IngestResult | undefined;
   let persistence: PersistMercadonaSummary | undefined;
 
@@ -749,6 +846,8 @@ export async function runMercadonaSync(
       productsFetched: fetched.productsFetched,
       forcePrices: options.forcePrices,
       now: deps.now,
+      statusOverride: exceededFailureThreshold ? 'error' : 'ok',
+      errorMessage: partialErrorSummary,
     });
 
     if (ingest.storeZoneId) {
@@ -776,6 +875,8 @@ export async function runMercadonaSync(
     warehouse: fetched.warehouse,
     warehouseSource: fetched.warehouseSource,
     categoriesRequested: fetched.categoriesRequested,
+    categoriesFailed: fetched.categoriesFailed,
+    categoryFailureRate: fetched.categoryFailureRate,
     productsFetched: fetched.productsFetched,
     productsMapped: fetched.rawProducts.length,
     productsDiscarded: fetched.productsDiscarded,

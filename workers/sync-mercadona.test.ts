@@ -553,7 +553,7 @@ describe('runMercadonaSync (flujo completo con mocks)', () => {
     expect(summary.productsDiscarded).toBe(0);
     // 1 pausa tras postal-code + 2 pausas antes de cada categoría hoja = 3
     expect(sleepCalls).toHaveLength(3);
-    expect(sleepCalls.every((ms) => ms >= 1000 && ms <= 2000)).toBe(true);
+    expect(sleepCalls.every((ms) => ms >= 300 && ms <= 600)).toBe(true);
     expect(summary.persistence).toEqual({
       storeZoneId: 'zone-28010',
       productsUpserted: 2,
@@ -575,5 +575,223 @@ describe('runMercadonaSync (flujo completo con mocks)', () => {
       prices_inserted: 1,
     });
     expect(insertedPriceBatches).toHaveLength(1);
+  });
+
+  it('reintenta con backoff exponencial (máx. 3 intentos) ante HTTP 429 y 503', async () => {
+    let cat112Attempts = 0;
+    const fetchMock: FetchLike = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/customers/postal-code/')) {
+        return new Response(JSON.stringify({ warehouse: 'mad1' }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/categories/?lang=es&wh=mad1')) {
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 12,
+                name: 'Aceite',
+                categories: [{ id: 112, name: 'Aceite', published: true }],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      cat112Attempts += 1;
+      if (cat112Attempts === 1) {
+        return new Response('rate limited', { status: 429 });
+      }
+      if (cat112Attempts === 2) {
+        return new Response('service unavailable', { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          id: 112,
+          name: 'Aceite',
+          products: [
+            {
+              id: '4241',
+              display_name: 'Aceite Hacendado 1 L',
+              price_instructions: {
+                unit_price: '5.50',
+                reference_price: '5.500',
+                reference_format: 'L',
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    });
+
+    const sleepCalls: number[] = [];
+    const summary = await runMercadonaSync(
+      {
+        postalCode: '28010',
+        limitCategories: 1,
+        dryRun: true,
+        forcePrices: false,
+      },
+      {
+        fetchFn: fetchMock,
+        sleepFn: async (ms) => {
+          sleepCalls.push(ms);
+        },
+        logger: { log: vi.fn(), warn: vi.fn() },
+        randomFn: () => 0,
+      },
+    );
+
+    expect(cat112Attempts).toBe(3);
+    expect(summary.categoriesFailed).toBe(0);
+    expect(summary.productsMapped).toBe(1);
+    // 2 pausas jitter (300 ms) + 2 backoff exponenciales (1000 ms, 2000 ms)
+    expect(sleepCalls).toEqual([300, 300, 1000, 2000]);
+  });
+
+  it('marca sync_runs como error parcial cuando fallan más del 10 % de las categorías', async () => {
+    const fetchMock: FetchLike = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/customers/postal-code/')) {
+        return new Response(JSON.stringify({ warehouse: 'mad1' }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/categories/?lang=es&wh=mad1')) {
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 12,
+                name: 'Aceite y especias',
+                categories: [
+                  { id: 112, name: 'Aceite', published: true },
+                  { id: 115, name: 'Especias', published: true },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/categories/112/')) {
+        return new Response(
+          JSON.stringify({
+            id: 112,
+            name: 'Aceite',
+            products: [
+              {
+                id: '4241',
+                display_name: 'Aceite Hacendado 1 L',
+                price_instructions: {
+                  unit_price: '5.50',
+                  reference_price: '5.500',
+                  reference_format: 'L',
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('server error', { status: 500 });
+    });
+
+    const syncRunUpdates: Array<{ status?: string; error_message?: string | null }> =
+      [];
+    const supabaseStub = {
+      from: (table: string) => {
+        if (table === 'sync_runs') {
+          return {
+            insert: () => ({
+              select: () => ({
+                single: async () => ({ data: { id: 'run-partial' }, error: null }),
+              }),
+            }),
+            update: (patch: { status?: string; error_message?: string | null }) => ({
+              eq: async () => {
+                syncRunUpdates.push(patch);
+                return { error: null };
+              },
+            }),
+          };
+        }
+        if (table === 'supermarkets') {
+          return {
+            select: () => ({
+              eq: () => ({
+                single: async () => ({ data: { id: 'sup-mercadona' }, error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === 'store_zones') {
+          return {
+            upsert: () => ({
+              select: () => ({
+                single: async () => ({ data: { id: 'zone-28010' }, error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === 'supermarket_products') {
+          return {
+            upsert: (rows: Array<{ external_sku: string }>) => ({
+              select: async () => ({
+                data: rows.map((r) => ({
+                  id: `prod-${r.external_sku}`,
+                  external_sku: r.external_sku,
+                })),
+                error: null,
+              }),
+            }),
+          };
+        }
+        if (table === 'price_records') {
+          return {
+            select: () => ({
+              eq: () => ({
+                in: () => ({
+                  gte: () => ({
+                    order: async () => ({ data: [], error: null }),
+                  }),
+                }),
+              }),
+            }),
+            insert: async () => ({ error: null }),
+          };
+        }
+        throw new Error(`Tabla no esperada: ${table}`);
+      },
+    } as unknown as TypedSupabaseClient;
+
+    const summary = await runMercadonaSync(
+      {
+        postalCode: '28010',
+        limitCategories: 2,
+        dryRun: false,
+        forcePrices: false,
+      },
+      {
+        fetchFn: fetchMock,
+        sleepFn: async () => {},
+        supabase: supabaseStub,
+        logger: { log: vi.fn(), warn: vi.fn() },
+        randomFn: () => 0,
+      },
+    );
+
+    expect(summary.categoriesFailed).toBe(1);
+    expect(summary.categoryFailureRate).toBe(0.5);
+    expect(summary.productsMapped).toBe(1);
+    expect(summary.ingest?.status).toBe('error');
+    expect(summary.ingest?.errorMessage).toMatch(/Error parcial: fallaron 1\/2/);
+    expect(syncRunUpdates[0]).toMatchObject({
+      status: 'error',
+      error_message: expect.stringContaining('115:HTTP 500'),
+    });
   });
 });

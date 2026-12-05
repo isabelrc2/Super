@@ -168,6 +168,50 @@ describe('extractQuantityAndUnit', () => {
       unit: 'kg',
     });
   });
+
+  it('soporta packs mixtos aditivos, packs con unidad intermedia, abreviaturas y granel', () => {
+    expect(extractQuantityAndUnit('Surtido galletas 2 x 150 g + 1 x 100 g')).toEqual({
+      quantity: 0.4,
+      unit: 'kg',
+    });
+    expect(extractQuantityAndUnit('Detergente gel 1,5 l + 500 ml gratis')).toEqual({
+      quantity: 2,
+      unit: 'l',
+    });
+    expect(extractQuantityAndUnit('Yogur natural 6 uds x 125 g')).toEqual({
+      quantity: 0.75,
+      unit: 'kg',
+    });
+    expect(extractQuantityAndUnit('Refresco 6 u. x 33 cl')).toEqual({
+      quantity: 1.98,
+      unit: 'l',
+    });
+    expect(extractQuantityAndUnit('Tomate pera a granel 1,2 kilos aprox.')).toEqual({
+      quantity: 1.2,
+      unit: 'kg',
+    });
+    expect(extractQuantityAndUnit('Aceite girasol 5 litros')).toEqual({
+      quantity: 5,
+      unit: 'l',
+    });
+    expect(extractQuantityAndUnit('Lavavajillas 40 pastillas')).toEqual({
+      quantity: 40,
+      unit: 'ud',
+    });
+    expect(extractQuantityAndUnit('Infusión manzanilla 20 sobres')).toEqual({
+      quantity: 20,
+      unit: 'ud',
+    });
+    expect(extractQuantityAndUnit('Toallitas bebé 72 toallitas')).toEqual({
+      quantity: 72,
+      unit: 'ud',
+    });
+  });
+
+  it('no convierte formatos no estándar de droguería/hogar (m, lv) a kg/l/ud', () => {
+    expect(extractQuantityAndUnit('Papel de aluminio Bosque Verde 30 m')).toBeNull();
+    expect(extractQuantityAndUnit('Detergente ropa 46 lavados')).toBeNull();
+  });
 });
 
 describe('normalizeSearchText', () => {

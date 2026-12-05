@@ -1,11 +1,20 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 6).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 7).
 
 ## Convenciones de esquema para Fase 2 (Sprints 7–11)
 - La tabla de catálogo creada en Fase 1 es `public.supermarket_products` (equivalente a `products` en la redacción abreviada de `PLAN-FASE2.md`), con clave única `(supermarket_id, external_sku)`, columna de EAN `ean_barcode` (indexada en `idx_products_ean`) y columna `brand` (añadida en `002_sync_runs_and_ean.sql`).
 - Los conectores nuevos (`sync-dia.ts`, `sync-consum.ts`) deben emitir `RawSupermarketProduct[]` (`workers/lib/types.ts`) y persistir exclusivamente a través de `ingestProducts()` (`workers/lib/ingest.ts`), respetando la ventana diferencial de 24 h, el circuit breaker y el registro en `sync_runs`.
 - Los scripts CLI deben aceptar `--cp=28010` (y mantener `--postal-code=28010` por compatibilidad).
+
+## Resuelto en Sprint 7 (Fase 2)
+- Creado helper compartido `workers/lib/http.ts` (`fetchWithRetry` con máximo 3 intentos y *backoff* exponencial ante HTTP `429`/`5xx` y errores de red) reutilizable en los conectores de los Sprints 8–9.
+- Actualizado `workers/sync-mercadona.ts` con *jitter* de `300–600 ms` entre categorías, reintentos con *backoff* exponencial (máx. 3), control de tasa de fallo de categorías (`> 10 %` marca `sync_runs.status = 'error'` parcial con resumen) y log explícito de `reference_format` no estándar; cubierto con nuevos tests en `workers/sync-mercadona.test.ts`.
+- Creado `workers/audit-normalizer.ts` (paginado completo >1.000 filas sobre `supermarket_products` y `price_records`) y script `"audit:normalizer"` en `package.json`.
+- Ejecutada ingesta completa de Mercadona (152 categorías hoja, CP `28010`): **`4.433` productos únicos** en Supabase (`4.447` totales sumando mocks de Carrefour/Dia) con `status = 'ok'` en `sync_runs` y `0` duplicados en re-ejecución inmediata (`omitidos_sin_cambios=4433`).
+- Auditoría del catálogo real (`npm run audit:normalizer`): **`4.445 / 4.447` (`99,96 %`)** con `unit_price` y unidad base válidos (`mercadona: 4.431/4.433 = 99,95 %`).
+- Revisión de formatos no estándar y casos límite: añadido soporte para `dz` (docena) y `100 ud` en `workers/lib/ingest.ts`, packs mixtos aditivos, packs con unidad intermedia (`6 uds x 125 g`), abreviaturas/unidades contables (`pastillas`, `sobres`, `toallitas`, `kilos`, `litros`, etc.) y granel en `src/lib/normalizer.ts` con cobertura en `workers/normalizer.test.ts` y `workers/lib/ingest.test.ts` (**`83/83` tests en verde**, `npm run typecheck` OK y `npm run build` OK).
+- Confirmado tratamiento seguro de droguería/hogar: los `22` productos con `reference_format = 'lv'` resuelven por peso/volumen real sin mezclar `€/lv`, y los `2` productos exclusivamente en metros (`m`: papel de aluminio `49000` y film transparente `60294`) quedan intencionadamente con `unit_type = null` / `unit_price = null`.
 
 ## Resuelto en Sprint 6 (Fase 2)
 - Creada migración versionada `supabase/migrations/002_sync_runs_and_ean.sql` (y sincronizado `supabase/schema.sql`), aplicada en Supabase (`gjjdbqttkslohcrobqok`) como `sync_runs_and_ean`: asegura `ean_barcode` + índice `idx_products_ean`, añade `brand TEXT` en `supermarket_products` y crea `sync_runs` con índice `idx_sync_runs_lookup` y RLS de solo `SELECT` para `anon`/`authenticated` (`get_advisors` security: 0 alertas).
@@ -22,7 +31,7 @@ Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprint
 - [x] **Separador de miles:** Resuelto en Sprint 6 — `extractQuantityAndUnit` interpreta `[1-9]\d{0,2}(?:\.\d{3})+` como separador de miles en `g`/`gr`/`ml`/`ud` (`"1.000 g"` → `1 kg`, `"1.500 ml"` → `1,5 L`, `"1.000 ud"` → `1000 ud`) sin afectar decimales (`"0.025 kg"`, `"0,4 g"`).
 - [x] **Falso positivo de marca `"dia"`:** Resuelto en Sprint 6 — `normalizeSearchText` conserva `"día"` con tilde y las locuciones temporales (`"del dia"`, `"de dia"`, `"al dia"`, `"cada dia"`) mientras sigue eliminando la marca blanca `"Dia"`.
 - [x] **Mapeo CP → `warehouse` en Mercadona sin sesión:** Resuelto en Sprint 6 — añadido flag `--warehouse=` y mapa provincial de fallback `PROVINCE_WAREHOUSE_MAP` (`08`→`bcn1`, `46`→`vlc1`, `41`→`svq1`, etc.) ante HTTP 401.
-- [ ] **Formatos no estándar de Mercadona en droguería/hogar *(Sprint 7)*:** Al ampliar a las 152 categorías completas, revisar `reference_format` como `lv` (lavados) o `m` (metros), que hoy quedan como no reconocidos (`unit_type: null` si tampoco hay peso/volumen) para no mezclarlos con `€/kg|L|ud`.
+- [x] **Formatos no estándar de Mercadona en droguería/hogar *(Sprint 7)*:** Resuelto y auditado en las 152 categorías completas — `dz` (1 producto) ahora convierte a `ud`; los `22` productos con `lv` (lavados) resuelven su peso/volumen real (`L`/`kg`/`ud`) sin mezclar `€/lv`; únicamente `2` productos con `m` (metros: papel de aluminio y film transparente) quedan con `unit_type: null` / `unit_price: null` de forma intencionada (`99,95 %` de cobertura válida en Mercadona).
 
 ## Resuelto en Sprint 5
 - Extraído el normalizador compartido a `src/lib/normalizer.ts` (reexportado desde `workers/normalizer.ts` sin romper imports ni tests existentes).

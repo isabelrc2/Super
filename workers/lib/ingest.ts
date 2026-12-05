@@ -103,10 +103,21 @@ export function resolveReferencePricing(
     };
   }
 
-  if (normalized === 'dc' || normalized === 'docena') {
+  if (normalized === 'dc' || normalized === 'dz' || normalized === 'docena') {
     return {
       unitType: 'ud',
       officialUnitPrice: refPrice !== null ? round4(refPrice / 12) : null,
+    };
+  }
+
+  if (
+    normalized === '100 ud' ||
+    normalized === '100ud' ||
+    normalized === '100 u'
+  ) {
+    return {
+      unitType: 'ud',
+      officialUnitPrice: refPrice !== null ? round4(refPrice / 100) : null,
     };
   }
 

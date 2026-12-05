@@ -61,10 +61,10 @@ Ingestar el catálogo completo de Mercadona de forma respetuosa (*rate limiting*
   - Añadir script `"audit:normalizer": "tsx workers/audit-normalizer.ts"`.
 
 ### Criterios de aceptación
-- [ ] Ejecución completa de `npm run sync:mercadona` (CP `28010`, sin `--limit-categories`) finaliza con estado `ok` en `sync_runs` y más de 3.500 productos en Supabase.
-- [ ] `npm run audit:normalizer` confirma más del 90 % del catálogo con `unit_price` y unidad base válidos.
-- [ ] Todos los nuevos casos límite quedan cubiertos en `workers/normalizer.test.ts`.
-- [ ] Suite completa de tests y `npm run build` en verde.
+- [x] Ejecución completa de `npm run sync:mercadona` (CP `28010`, sin `--limit-categories`) finaliza con estado `ok` en `sync_runs` y más de 3.500 productos en Supabase.
+- [x] `npm run audit:normalizer` confirma más del 90 % del catálogo con `unit_price` y unidad base válidos.
+- [x] Todos los nuevos casos límite quedan cubiertos en `workers/normalizer.test.ts`.
+- [x] Suite completa de tests y `npm run build` en verde.
 
 ---
 

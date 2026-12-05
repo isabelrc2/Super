@@ -199,6 +199,42 @@ describe('normalizeRawProduct', () => {
       normalizeRawProduct({ ...SAMPLE_PRODUCT, name: '   ' }),
     ).toBeNull();
   });
+
+  it('convierte referenceFormat dz y 100 ud a ud, y deja lv/m como no reconocidos', () => {
+    const docena = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      name: 'Huevos camperos',
+      price: 2.4,
+      referencePrice: 2.4,
+      referenceFormat: 'dz',
+      packSizeText: '12 ud',
+    });
+    expect(docena?.unit_type).toBe('ud');
+    expect(docena?.unit_price).toBe(0.2);
+
+    const cienUd = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      name: 'Palillos madera',
+      price: 1.5,
+      referencePrice: 0.5,
+      referenceFormat: '100 ud',
+      packSizeText: '300 ud',
+    });
+    expect(cienUd?.unit_type).toBe('ud');
+    expect(cienUd?.unit_price).toBe(0.005);
+
+    const aluminio = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      name: 'Papel de aluminio Bosque Verde',
+      price: 2.25,
+      referencePrice: 0.075,
+      referenceFormat: 'm',
+      packSizeText: '30 m',
+    });
+    expect(aluminio?.unit_type).toBeNull();
+    expect(aluminio?.unit_price).toBeNull();
+    expect(aluminio?.unrecognizedReferenceFormat).toBe('m');
+  });
 });
 
 describe('ingestProducts (escritura diferencial 24 h y circuit breaker)', () => {

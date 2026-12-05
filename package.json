@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "verify:supabase": "tsx --env-file-if-exists=.env.local workers/verify-supabase.ts",
     "sync:mercadona": "tsx --env-file-if-exists=.env.local workers/sync-mercadona.ts",
+    "audit:normalizer": "tsx --env-file-if-exists=.env.local workers/audit-normalizer.ts",
     "sync:aggregator": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts",
     "sync:aggregator:mock": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts --mock"
   },

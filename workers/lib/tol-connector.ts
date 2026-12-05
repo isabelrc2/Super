@@ -9,6 +9,7 @@ import {
   normalizeRawProduct,
   recordFailedSyncRun,
 } from './ingest';
+import { isClubLoyaltyText, parsePromoText } from './promo-parser';
 import type { IngestResult, RawSupermarketProduct } from './types';
 
 export type { FetchLike, SleepLike };
@@ -42,6 +43,16 @@ export type TolPriceEntry = {
   } | null;
 };
 
+export type TolOfferEntry = {
+  id?: number | string | null;
+  from?: string | null;
+  to?: string | null;
+  shortDescription?: string | null;
+  longDescription?: string | null;
+  minDescription?: string | null;
+  amount?: number | string | null;
+};
+
 export type TolProductItem = {
   id?: number | string | null;
   code?: string | number | null;
@@ -65,6 +76,7 @@ export type TolProductItem = {
     priceUnitType?: string | null;
   } | null;
   categories?: Array<{ id?: number; name?: string | null }> | null;
+  offers?: TolOfferEntry[] | null;
 };
 
 export type TolCatalogResponse = {
@@ -235,9 +247,16 @@ export function buildTolCatalogPageUrl(
 function resolveActiveTolPrice(prices: TolPriceEntry[] | null | undefined): {
   price: number | null;
   unitPrice: number | null;
+  regularPrice: number | null;
+  hasOfferPriceDiscount: boolean;
 } {
   if (!Array.isArray(prices) || prices.length === 0) {
-    return { price: null, unitPrice: null };
+    return {
+      price: null,
+      unitPrice: null,
+      regularPrice: null,
+      hasOfferPriceDiscount: false,
+    };
   }
 
   const offer = prices.find(
@@ -248,10 +267,42 @@ function resolveActiveTolPrice(prices: TolPriceEntry[] | null | undefined): {
   );
   const chosen = offer ?? regular ?? prices[0];
 
+  const offerAmount = toPositiveNumber(offer?.value?.centAmount);
+  const regularAmount = toPositiveNumber(regular?.value?.centAmount);
+  const hasOfferPriceDiscount =
+    offerAmount !== null &&
+    regularAmount !== null &&
+    offerAmount < regularAmount;
+
   return {
     price: toPositiveNumber(chosen?.value?.centAmount),
     unitPrice: toPositiveNumber(chosen?.value?.centUnitAmount),
+    regularPrice: regularAmount,
+    hasOfferPriceDiscount,
   };
+}
+
+function resolveTolOfferValidUntil(
+  offers: TolOfferEntry[] | null | undefined,
+): string | undefined {
+  if (!Array.isArray(offers)) {
+    return undefined;
+  }
+  for (const offer of offers) {
+    const rawTo = offer.to?.trim();
+    if (!rawTo) {
+      continue;
+    }
+    const parsedMs = Date.parse(rawTo);
+    if (!Number.isFinite(parsedMs)) {
+      continue;
+    }
+    const year = new Date(parsedMs).getUTCFullYear();
+    if (year < 2090) {
+      return rawTo;
+    }
+  }
+  return undefined;
 }
 
 function cleanTolEan(rawEan: string | number | null | undefined): string | null {
@@ -276,12 +327,49 @@ export function toRawTolProduct(
     item.productData?.description?.trim() ||
     item.productData?.name?.trim() ||
     '';
-  const { price: priceRaw, unitPrice } = resolveActiveTolPrice(
-    item.priceData?.prices,
-  );
+  const {
+    price: priceRaw,
+    unitPrice,
+    hasOfferPriceDiscount,
+  } = resolveActiveTolPrice(item.priceData?.prices);
 
   if (!externalId || !name || priceRaw === null) {
     return null;
+  }
+
+  const offers = Array.isArray(item.offers) ? item.offers : [];
+  const offerText = offers
+    .map((o) =>
+      [o.shortDescription, o.longDescription, o.minDescription]
+        .filter(Boolean)
+        .join(' '),
+    )
+    .filter(Boolean)
+    .join(' ');
+  const parsedPromo = parsePromoText(offerText);
+  const validUntil = resolveTolOfferValidUntil(offers);
+
+  let loyaltyPrice: number | undefined;
+  let promoType: RawSupermarketProduct['promoType'] | undefined;
+  let promoMinUnits: number | undefined;
+
+  if (hasOfferPriceDiscount) {
+    promoType = parsedPromo?.promoType ?? 'pack_discount';
+    promoMinUnits = parsedPromo?.promoMinUnits ?? 1;
+  } else if (offers.length > 0) {
+    if (parsedPromo) {
+      promoType = parsedPromo.promoType;
+      promoMinUnits = parsedPromo.promoMinUnits;
+    }
+    const firstOffer = offers[0];
+    const firstOfferAmount = toPositiveNumber(firstOffer?.amount);
+    if (
+      isClubLoyaltyText(offerText) &&
+      firstOfferAmount !== null &&
+      firstOfferAmount < priceRaw
+    ) {
+      loyaltyPrice = round2(firstOfferAmount);
+    }
   }
 
   const leafCategoryName = item.categories?.[0]?.name?.trim();
@@ -311,6 +399,10 @@ export function toRawTolProduct(
     imageUrl,
     productUrl: item.productData?.url?.trim() || null,
     postalCode,
+    ...(loyaltyPrice !== undefined ? { loyaltyPrice } : {}),
+    ...(promoType !== undefined ? { promoType } : {}),
+    ...(promoMinUnits !== undefined ? { promoMinUnits } : {}),
+    ...(validUntil !== undefined ? { validUntil } : {}),
   };
 }
 

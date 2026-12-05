@@ -129,6 +129,77 @@ describe('toRawConsumProduct (fixture real consum-sample.json)', () => {
     expect(mappedOffer.referencePrice).toBe(
       Number(offerPriceEntry.value!.centUnitAmount),
     );
+    expect(mappedOffer.promoType).toBe('pack_discount');
+    expect(mappedOffer.promoMinUnits).toBe(1);
+    expect(mappedOffer.validUntil).toBe('2026-12-16T22:59:00.000Z');
+  });
+
+  it('detecta promociones multi-unidad (3x2) y precios fidelidad Mundo Consum en ofertas TOL', () => {
+    const promoItem = toRawConsumProduct(
+      {
+        code: '90001',
+        ean: '8410000900011',
+        productData: {
+          description: 'Leche Semidesnatada 1 L',
+          brand: { name: 'Consum' },
+        },
+        priceData: {
+          prices: [
+            {
+              id: 'PRICE',
+              value: { centAmount: 0.95, centUnitAmount: 0.95 },
+            },
+          ],
+          unitPriceUnitType: '1 L',
+        },
+        offers: [
+          {
+            shortDescription: 'Promoción 3x2',
+            to: '2026-12-31T22:59:00.000Z',
+          },
+        ],
+      },
+      'Lácteos',
+      '28010',
+    );
+    expect(promoItem).toMatchObject({
+      price: 0.95,
+      promoType: '3x2',
+      promoMinUnits: 3,
+      validUntil: '2026-12-31T22:59:00.000Z',
+    });
+
+    const clubItem = toRawConsumProduct(
+      {
+        code: '90002',
+        ean: '8410000900028',
+        productData: {
+          description: 'Aceite de Oliva 1 L',
+          brand: { name: 'Consum' },
+        },
+        priceData: {
+          prices: [
+            {
+              id: 'PRICE',
+              value: { centAmount: 7.5, centUnitAmount: 7.5 },
+            },
+          ],
+          unitPriceUnitType: '1 L',
+        },
+        offers: [
+          {
+            shortDescription: 'Precio Mundo Consum socios',
+            amount: 6.45,
+          },
+        ],
+      },
+      'Aceites',
+      '28010',
+    );
+    expect(clubItem).toMatchObject({
+      price: 7.5,
+      loyaltyPrice: 6.45,
+    });
   });
 });
 

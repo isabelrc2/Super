@@ -136,17 +136,125 @@ describe('toRawDiaProduct y extractDiaEan (fixture real dia-products.json)', () 
       unit_price: 1.2,
     });
 
-    // Producto promocional Club Dia (Barilla 500 g -> 1.31 €, 2.62 €/kg)
+    // Producto promocional Club Dia (Barilla 500 g -> PVP regular 1.64 € / 3.28 €/kg, Club Dia 1.31 €)
     const barilla = rawProducts.find((p) => p?.externalId === '16567')!;
     expect(barilla.brand).toBe('Barilla');
-    expect(barilla.price).toBe(1.31);
+    expect(barilla.price).toBe(1.64);
+    expect(barilla.referencePrice).toBe(3.28);
+    expect(barilla.loyaltyPrice).toBe(1.31);
     const normalizedBarilla = normalizeRawProduct(barilla);
     expect(normalizedBarilla).toMatchObject({
       net_quantity: 0.5,
       unit_type: 'kg',
-      price: 1.31,
-      unit_price: 2.62,
+      price: 1.64,
+      unit_price: 3.28,
+      loyalty_price: 1.31,
     });
+  });
+
+  it('mapea promociones multi-unidad (3x2, 2ª al 50%, 2ª al 70%) y descuento directo en Dia', () => {
+    const promo3x2 = toRawDiaProduct(
+      {
+        sku_id: 'p-3x2',
+        display_name: 'Galletas María Dia 800 g',
+        prices: {
+          price: 1.5,
+          price_per_unit: 1.88,
+          measure_unit: 'KILO',
+          is_promo_price: true,
+          is_club_price: false,
+          strikethrough_price: 1.5,
+        },
+        promotions: [
+          {
+            description: 'LLEVA 3 PAGA 2 (3x2) EN GALLETAS',
+            only_club_dia: false,
+          },
+        ],
+      },
+      'Desayuno',
+      '28010',
+    );
+    expect(promo3x2).toMatchObject({
+      price: 1.5,
+      promoType: '3x2',
+      promoMinUnits: 3,
+    });
+
+    const promo2nd50 = toRawDiaProduct(
+      {
+        sku_id: 'p-2nd50',
+        display_name: 'Café molido 250 g',
+        prices: {
+          price: 3.2,
+          price_per_unit: 12.8,
+          measure_unit: 'KILO',
+          is_promo_price: true,
+          is_club_price: false,
+        },
+        promotions: [
+          {
+            description: '2ª unidad al 50% de descuento',
+            only_club_dia: false,
+          },
+        ],
+      },
+      'Desayuno',
+      '28010',
+    );
+    expect(promo2nd50).toMatchObject({
+      promoType: '2nd_50_pct',
+      promoMinUnits: 2,
+    });
+
+    const promo2nd70 = toRawDiaProduct(
+      {
+        sku_id: 'p-2nd70',
+        display_name: 'Detergente líquido 2 L',
+        prices: {
+          price: 5.0,
+          price_per_unit: 2.5,
+          measure_unit: 'LITRO',
+          is_promo_price: true,
+          is_club_price: false,
+        },
+        promotions: [
+          {
+            short_description: '-70% en la 2ª unidad',
+            only_club_dia: false,
+          },
+        ],
+      },
+      'Limpieza',
+      '28010',
+    );
+    expect(promo2nd70).toMatchObject({
+      promoType: '2nd_70_pct',
+      promoMinUnits: 2,
+    });
+
+    const directPromo = toRawDiaProduct(
+      {
+        sku_id: 'p-direct',
+        display_name: 'Aceite de oliva 1 L',
+        prices: {
+          price: 6.95,
+          price_per_unit: 6.95,
+          measure_unit: 'LITRO',
+          is_promo_price: true,
+          is_club_price: false,
+          strikethrough_price: 7.95,
+        },
+      },
+      'Aceites',
+      '28010',
+    );
+    expect(directPromo).toMatchObject({
+      price: 6.95,
+      promoType: 'pack_discount',
+      promoMinUnits: 1,
+    });
+    expect(directPromo?.loyaltyPrice).toBeUndefined();
   });
 
   it('extrae EAN de 8-14 dígitos si existe y devuelve null para SKUs cortos', () => {

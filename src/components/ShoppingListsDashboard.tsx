@@ -495,12 +495,18 @@ export default function ShoppingListsDashboard({ initialOverview }: Props) {
                   </div>
 
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Link
                         href={`/listas/${list.id}?cp=${encodeURIComponent(postalCode)}`}
                         className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800"
                       >
                         Planificar
+                      </Link>
+                      <Link
+                        href={`/listas/${list.id}/optimizar?cp=${encodeURIComponent(postalCode)}`}
+                        className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-800 transition hover:bg-stone-50"
+                      >
+                        Optimizar
                       </Link>
                       <Link
                         href={`/listas/${list.id}?cp=${encodeURIComponent(postalCode)}&modo=supermercado`}

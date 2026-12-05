@@ -1362,7 +1362,13 @@ export default function ShoppingListView({
           </div>
 
           {viewMode === 'planning' && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/listas/${listId}/optimizar?cp=${encodeURIComponent(postalCode)}`}
+                className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
+              >
+                Optimizar cesta
+              </Link>
               <button
                 type="button"
                 onClick={() => setEditingListMeta((prev) => !prev)}

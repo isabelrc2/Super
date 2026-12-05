@@ -15,6 +15,7 @@ import {
   normalizeRawProduct,
   recordFailedSyncRun,
 } from './lib/ingest';
+import { parsePromoText } from './lib/promo-parser';
 import type { IngestResult, RawSupermarketProduct } from './lib/types';
 
 export type { FetchLike, SleepLike };
@@ -81,8 +82,17 @@ export type DiaPlpPrices = {
   price_per_unit?: number | string | null;
   measure_unit?: string | null;
   strikethrough_price?: number | string | null;
+  discount_percentage?: number | string | null;
   is_promo_price?: boolean | null;
   is_club_price?: boolean | null;
+};
+
+export type DiaPlpPromotion = {
+  code?: number | string | null;
+  description?: string | null;
+  short_description?: string | null;
+  only_club_dia?: boolean | null;
+  url?: string | null;
 };
 
 export type DiaPlpItem = {
@@ -96,6 +106,7 @@ export type DiaPlpItem = {
   weight?: number | string | null;
   units_in_stock?: number | null;
   prices?: DiaPlpPrices | null;
+  promotions?: DiaPlpPromotion[] | null;
 };
 
 export type DiaPlpPagination = {
@@ -365,8 +376,55 @@ export function toRawDiaProduct(
     return null;
   }
 
-  const referencePrice = toPositiveNumber(item.prices?.price_per_unit);
+  const referencePriceRaw = toPositiveNumber(item.prices?.price_per_unit);
   const referenceFormat = item.prices?.measure_unit?.trim() || null;
+  const promotions = Array.isArray(item.promotions) ? item.promotions : [];
+  const promoText = promotions
+    .map((p) => [p.description, p.short_description].filter(Boolean).join(' '))
+    .filter(Boolean)
+    .join(' ');
+  const parsedPromo = parsePromoText(promoText);
+
+  const isClubPrice =
+    Boolean(item.prices?.is_club_price) ||
+    promotions.some((p) => p.only_club_dia === true);
+  const isPromoPrice = Boolean(item.prices?.is_promo_price);
+  const strikethroughPrice = toPositiveNumber(item.prices?.strikethrough_price);
+
+  let effectivePrice = round2(priceRaw);
+  let effectiveReferencePrice = referencePriceRaw;
+  let loyaltyPrice: number | undefined;
+  let promoType: RawSupermarketProduct['promoType'] | undefined;
+  let promoMinUnits: number | undefined;
+
+  if (isClubPrice && strikethroughPrice !== null && strikethroughPrice > priceRaw) {
+    effectivePrice = round2(strikethroughPrice);
+    if (referencePriceRaw !== null) {
+      effectiveReferencePrice = round2(
+        referencePriceRaw * (strikethroughPrice / priceRaw),
+      );
+    }
+    loyaltyPrice = round2(priceRaw);
+    if (parsedPromo) {
+      promoType = parsedPromo.promoType;
+      promoMinUnits = parsedPromo.promoMinUnits;
+    }
+  } else if (!isClubPrice) {
+    if (parsedPromo) {
+      promoType = parsedPromo.promoType;
+      promoMinUnits = parsedPromo.promoMinUnits;
+    } else if (
+      isPromoPrice &&
+      strikethroughPrice !== null &&
+      strikethroughPrice > priceRaw
+    ) {
+      promoType = 'pack_discount';
+      promoMinUnits = 1;
+    }
+  } else if (parsedPromo) {
+    promoType = parsedPromo.promoType;
+    promoMinUnits = parsedPromo.promoMinUnits;
+  }
 
   return {
     supermarketSlug: 'dia',
@@ -374,14 +432,17 @@ export function toRawDiaProduct(
     ean: extractDiaEan(item.ean, item.image),
     name,
     brand: item.brand?.trim() || null,
-    price: round2(priceRaw),
-    referencePrice,
+    price: effectivePrice,
+    referencePrice: effectiveReferencePrice,
     referenceFormat,
     packSizeText: null,
     categoryPath,
     imageUrl: toAbsoluteDiaUrl(item.image),
     productUrl: toAbsoluteDiaUrl(item.url),
     postalCode,
+    ...(loyaltyPrice !== undefined ? { loyaltyPrice } : {}),
+    ...(promoType !== undefined ? { promoType } : {}),
+    ...(promoMinUnits !== undefined ? { promoMinUnits } : {}),
   };
 }
 

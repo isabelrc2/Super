@@ -37,11 +37,14 @@ export default async function OffersPage({
     marketDrops: [],
     shrinkflationAlerts: [],
     personalDrops: [],
+    stockpileAlerts: [],
     crossStoreHighlights: [],
     stats: {
       dropsCount: 0,
       shrinkflationCount: 0,
       personalTrackedCount: 0,
+      stockpileCount: 0,
+      nonPerishableGroupsCount: 0,
       crossStoreHighlightsCount: 0,
     },
   };

@@ -8,10 +8,11 @@ import type {
   OffersPageData,
   PersonalWatchAlert,
   SparklineWindowDays,
+  StockpileRadarAlert,
   TrendRadarItem,
 } from '@/lib/trends-service';
 
-type RadarTab = 'market' | 'shrinkflation' | 'personal';
+type RadarTab = 'market' | 'stockpile' | 'shrinkflation' | 'personal';
 
 type Props = {
   initialData: OffersPageData;
@@ -267,6 +268,7 @@ export default function OffersRadar({
       : list.filter((item) => item.supermarket.slug === selectedMarket);
 
   const visibleMarketDrops = filterByMarket(data.marketDrops);
+  const visibleStockpile = filterByMarket(data.stockpileAlerts);
   const visibleShrinkflation = filterByMarket(data.shrinkflationAlerts);
   const visiblePersonal = filterByMarket(data.personalDrops);
   const visibleHighlights: SearchCanonicalGroup[] =
@@ -403,6 +405,11 @@ export default function OffersRadar({
               id: 'market',
               label: 'Mercado general',
               count: visibleMarketDrops.length,
+            },
+            {
+              id: 'stockpile',
+              label: 'Momento de acopio',
+              count: data.isAuthenticated ? visibleStockpile.length : null,
             },
             {
               id: 'shrinkflation',
@@ -573,6 +580,97 @@ export default function OffersRadar({
               </div>
             )}
           </>
+        )}
+
+        {activeTab === 'stockpile' && (
+          <div className="space-y-3">
+            {!data.isAuthenticated ? (
+              <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-xs">
+                <p className="font-serif text-xl font-semibold text-stone-900">
+                  Detecta el mejor momento para hacer acopio
+                </p>
+                <p className="mx-auto mt-2 max-w-lg text-sm text-stone-600">
+                  Inicia sesión y marca tus grupos de despensa no perecederos
+                  (aceite, café, arroz, conservas, detergente) para recibir
+                  avisos cuando toquen su mínimo de 30 días.
+                </p>
+                <div className="mt-5">
+                  <Link
+                    href="/login?next=/ofertas"
+                    className="inline-flex rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-800"
+                  >
+                    Entrar o crear cuenta gratuita
+                  </Link>
+                </div>
+              </div>
+            ) : data.stats.nonPerishableGroupsCount === 0 ? (
+              <div className="rounded-2xl border border-emerald-200/80 bg-white p-6 text-sm text-stone-600">
+                <p className="font-serif text-base font-semibold text-stone-900">
+                  Aún no tienes grupos marcados como no perecederos
+                </p>
+                <p className="mt-1.5 leading-relaxed">
+                  Marca la opción{' '}
+                  <strong className="font-semibold text-stone-800">
+                    No perecedero (apto para acopio)
+                  </strong>{' '}
+                  en tus grupos de sustitutos (por ejemplo, Aceite de oliva,
+                  Café, Conservas o Detergente). Cuando alguno de sus productos
+                  elegibles marque mínimo de 30 días, aparecerá aquí.
+                </p>
+                <div className="mt-4">
+                  <Link
+                    href="/grupos"
+                    className="inline-flex rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-stone-800"
+                  >
+                    Configurar grupos no perecederos →
+                  </Link>
+                </div>
+              </div>
+            ) : visibleStockpile.length === 0 ? (
+              <div className="rounded-2xl border border-stone-200 bg-white p-6 text-sm text-stone-600">
+                <p className="font-serif text-base font-semibold text-stone-900">
+                  Sin oportunidades de acopio activas hoy en el CP{' '}
+                  {data.postalCode}
+                </p>
+                <p className="mt-1.5 leading-relaxed">
+                  Vigilando{' '}
+                  <strong className="font-mono text-stone-900">
+                    {data.stats.nonPerishableGroupsCount}
+                  </strong>{' '}
+                  {data.stats.nonPerishableGroupsCount === 1
+                    ? 'grupo no perecedero'
+                    : 'grupos no perecederos'}
+                  . En cuanto un sustituto elegible (respetando tus exclusiones,
+                  límite de envase y precio tope) toque su mínimo de 30 días,
+                  aparecerá automáticamente en esta pestaña.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                    No perecederos en mínimo de 30 días ({visibleStockpile.length})
+                  </h2>
+                  <Link
+                    href="/grupos"
+                    className="text-xs font-semibold text-emerald-800 hover:underline"
+                  >
+                    Gestionar grupos →
+                  </Link>
+                </div>
+
+                {visibleStockpile.map((alert: StockpileRadarAlert) => (
+                  <TrendCard
+                    key={`${alert.productId}-${alert.storeZoneId}`}
+                    item={alert}
+                    windowDays={windowDays}
+                    variant="drop"
+                    extraBadge={`Acopio · ${alert.categoryName}`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {activeTab === 'shrinkflation' && (

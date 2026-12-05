@@ -9,11 +9,11 @@ export default async function AppNavbar() {
       aria-label="Navegación principal"
       className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-xs"
     >
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
           <Link
             href="/"
-            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-stone-900"
+            className="flex shrink-0 items-center gap-2 text-sm font-semibold tracking-tight text-stone-900"
           >
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-stone-900 font-serif text-xs font-bold text-stone-50">
               S
@@ -24,28 +24,34 @@ export default async function AppNavbar() {
             </span>
           </Link>
 
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-1 overflow-x-auto sm:gap-2">
             <Link
               href="/"
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:text-sm"
+              className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:px-3 sm:text-sm"
             >
               Comparador
             </Link>
             <Link
               href="/ofertas"
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:text-sm"
+              className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:px-3 sm:text-sm"
             >
               Radar y Ofertas
             </Link>
             <Link
+              href="/escaner"
+              className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:px-3 sm:text-sm"
+            >
+              Escáner
+            </Link>
+            <Link
               href="/grupos"
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:text-sm"
+              className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:px-3 sm:text-sm"
             >
               Grupos
             </Link>
             <Link
               href="/listas"
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:text-sm"
+              className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:px-3 sm:text-sm"
             >
               Listas
             </Link>

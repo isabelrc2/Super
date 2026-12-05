@@ -1,4 +1,8 @@
 import {
+  DEFAULT_CATEGORY_COLOR,
+  evaluateSubstituteEligibility,
+} from '@/lib/custom-categories-service';
+import {
   DEFAULT_POSTAL_CODE,
   formatNetQuantity,
   groupSearchItemsByCanonical,
@@ -13,6 +17,7 @@ import {
   getSupabaseClient,
   type ProductPriceTrendRow,
   type PromoType,
+  type QualityTier,
   type SupermarketSlug,
   type TypedSupabaseClient,
   type UnitType,
@@ -73,17 +78,39 @@ export type PersonalWatchAlert = TrendRadarItem & {
   source: 'watchlist' | 'group' | 'list';
 };
 
+export type StockpileGroupMembership = {
+  categoryId: string;
+  categoryName: string;
+  colorHex: string | null;
+  isNonPerishable: boolean;
+  maxPackSize: number | null;
+  productId: string;
+  qualityTier: QualityTier;
+  maxAcceptableUnitPrice: number | null;
+};
+
+export type StockpileRadarAlert = TrendRadarItem & {
+  categoryId: string;
+  categoryName: string;
+  categoryColorHex: string;
+  qualityTier: QualityTier;
+  recommendedMaxPackSize: number | null;
+};
+
 export type OffersPageData = {
   postalCode: string;
   isAuthenticated: boolean;
   marketDrops: TrendRadarItem[];
   shrinkflationAlerts: TrendRadarItem[];
   personalDrops: PersonalWatchAlert[];
+  stockpileAlerts: StockpileRadarAlert[];
   crossStoreHighlights: SearchCanonicalGroup[];
   stats: {
     dropsCount: number;
     shrinkflationCount: number;
     personalTrackedCount: number;
+    stockpileCount: number;
+    nonPerishableGroupsCount: number;
     crossStoreHighlightsCount: number;
   };
 };
@@ -353,6 +380,96 @@ export function filterPersonalWatchAlerts(params: {
   });
 }
 
+/**
+ * Filtra los productos elegibles de grupos no perecederos (`is_non_perishable = true`)
+ * que han alcanzado su mínimo de 30 días (`is_30d_low = true`) para la pestaña *Momento de acopio*.
+ * Reutiliza `evaluateSubstituteEligibility` para respetar exclusiones, `max_pack_size` y `max_acceptable_unit_price`.
+ */
+export function filterStockpileAlerts(params: {
+  items: TrendRadarItem[];
+  memberships: StockpileGroupMembership[];
+  excludedProductIds?: Set<string>;
+}): StockpileRadarAlert[] {
+  const { items, memberships, excludedProductIds = new Set<string>() } = params;
+
+  const membershipsByProductId = new Map<string, StockpileGroupMembership[]>();
+  for (const membership of memberships) {
+    if (!membership.isNonPerishable) {
+      continue;
+    }
+    const list = membershipsByProductId.get(membership.productId) ?? [];
+    list.push(membership);
+    membershipsByProductId.set(membership.productId, list);
+  }
+
+  const alerts: StockpileRadarAlert[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const item of items) {
+    if (!item.is30dLow) {
+      continue;
+    }
+
+    const candidates = membershipsByProductId.get(item.productId);
+    if (!candidates || candidates.length === 0) {
+      continue;
+    }
+
+    // Priorizar el grupo donde el producto tiene mejor quality_tier (1 Favorito -> 2 -> 3)
+    const sortedCandidates = [...candidates].sort(
+      (a, b) =>
+        a.qualityTier - b.qualityTier ||
+        a.categoryName.localeCompare(b.categoryName, 'es'),
+    );
+
+    const eligibleMembership = sortedCandidates.find((candidate) => {
+      const eligibility = evaluateSubstituteEligibility({
+        isExcluded: excludedProductIds.has(item.productId),
+        maxPackSize: candidate.maxPackSize,
+        netQuantity: item.currentBaseQuantity,
+        qualityTier: candidate.qualityTier,
+        maxAcceptableUnitPrice: candidate.maxAcceptableUnitPrice,
+        currentPrice: item.currentPrice,
+        currentUnitPrice: item.currentUnitPrice,
+        isRecentDrop: item.isRecentDrop,
+        is30dLow: item.is30dLow,
+      });
+      return eligibility.isEligible;
+    });
+
+    if (!eligibleMembership) {
+      continue;
+    }
+
+    const dedupeKey = `${item.productId}:${item.storeZoneId}`;
+    if (seenKeys.has(dedupeKey)) {
+      continue;
+    }
+    seenKeys.add(dedupeKey);
+
+    alerts.push({
+      ...item,
+      categoryId: eligibleMembership.categoryId,
+      categoryName: eligibleMembership.categoryName,
+      categoryColorHex: eligibleMembership.colorHex ?? DEFAULT_CATEGORY_COLOR,
+      qualityTier: eligibleMembership.qualityTier,
+      recommendedMaxPackSize: eligibleMembership.maxPackSize,
+    });
+  }
+
+  return alerts.sort((a, b) => {
+    const aDelta30 = a.delta30dAvgPct ?? a.deltaPrevPct ?? 0;
+    const bDelta30 = b.delta30dAvgPct ?? b.deltaPrevPct ?? 0;
+    if (aDelta30 !== bDelta30) {
+      return aDelta30 - bDelta30;
+    }
+    if (a.qualityTier !== b.qualityTier) {
+      return a.qualityTier - b.qualityTier;
+    }
+    return a.rawName.localeCompare(b.rawName, 'es');
+  });
+}
+
 async function fetchCrossStoreHighlights(
   supabase: TypedSupabaseClient,
   postalCode: string,
@@ -557,10 +674,19 @@ export async function fetchOffersRadarData(
 
   let personalTrendRows: ProductPriceTrendRow[] = [];
   let personalWatchlists: WatchlistRule[] = [];
+  let stockpileMemberships: StockpileGroupMembership[] = [];
+  let nonPerishableGroupsCount = 0;
+  const excludedProductIds = new Set<string>();
   const sourceByProductId = new Map<string, 'watchlist' | 'group' | 'list'>();
 
   if (userId) {
-    const [watchRes, groupItemsRes, listItemsRes] = await Promise.all([
+    const [
+      watchRes,
+      categoriesRes,
+      groupItemsRes,
+      listItemsRes,
+      exclusionsRes,
+    ] = await Promise.all([
       supabase
         .from('price_watchlists')
         .select(
@@ -569,10 +695,16 @@ export async function fetchOffersRadarData(
         .eq('user_id', userId)
         .eq('is_active', true),
       supabase
+        .from('custom_categories')
+        .select('id, name, color_hex, is_non_perishable, max_pack_size')
+        .eq('user_id', userId),
+      supabase
         .from('custom_category_items')
-        .select('supermarket_product_id')
+        .select(
+          'custom_category_id, supermarket_product_id, quality_tier, max_acceptable_unit_price',
+        )
         .eq('user_id', userId)
-        .limit(200),
+        .limit(500),
       supabase
         .from('shopping_list_items')
         .select('supermarket_product_id')
@@ -580,10 +712,27 @@ export async function fetchOffersRadarData(
         .eq('is_checked', false)
         .not('supermarket_product_id', 'is', null)
         .limit(200),
+      supabase
+        .from('user_product_exclusions')
+        .select('supermarket_product_id')
+        .eq('user_id', userId),
     ]);
 
     personalWatchlists = (watchRes.data ?? []) as WatchlistRule[];
     const trackedIds = new Set<string>();
+
+    for (const row of exclusionsRes.data ?? []) {
+      if (row.supermarket_product_id) {
+        excludedProductIds.add(row.supermarket_product_id);
+      }
+    }
+
+    const categoriesById = new Map(
+      (categoriesRes.data ?? []).map((cat) => [cat.id, cat]),
+    );
+    nonPerishableGroupsCount = (categoriesRes.data ?? []).filter((cat) =>
+      Boolean(cat.is_non_perishable),
+    ).length;
 
     for (const row of listItemsRes.data ?? []) {
       if (row.supermarket_product_id) {
@@ -595,6 +744,28 @@ export async function fetchOffersRadarData(
       if (row.supermarket_product_id) {
         trackedIds.add(row.supermarket_product_id);
         sourceByProductId.set(row.supermarket_product_id, 'group');
+
+        const category = categoriesById.get(row.custom_category_id);
+        if (category && category.is_non_perishable) {
+          const tier =
+            row.quality_tier === 1 ||
+            row.quality_tier === 2 ||
+            row.quality_tier === 3
+              ? row.quality_tier
+              : 2;
+          stockpileMemberships.push({
+            categoryId: category.id,
+            categoryName: category.name,
+            colorHex: category.color_hex ?? DEFAULT_CATEGORY_COLOR,
+            isNonPerishable: true,
+            maxPackSize: toFiniteNumber(category.max_pack_size),
+            productId: row.supermarket_product_id,
+            qualityTier: tier,
+            maxAcceptableUnitPrice: toFiniteNumber(
+              row.max_acceptable_unit_price,
+            ),
+          });
+        }
       }
     }
     for (const row of personalWatchlists) {
@@ -611,7 +782,7 @@ export async function fetchOffersRadarData(
           target_postal_code: postalCode,
           only_drops: false,
           only_shrinkflation: false,
-          max_rows: 200,
+          max_rows: Math.min(Math.max(trackedIds.size, 200), 500),
           product_ids: Array.from(trackedIds),
         },
       );
@@ -721,6 +892,12 @@ export async function fetchOffersRadarData(
     sourceByProductId,
   });
 
+  const stockpileAlerts = filterStockpileAlerts({
+    items: personalItems,
+    memberships: stockpileMemberships,
+    excludedProductIds,
+  });
+
   const crossStoreHighlights = await fetchCrossStoreHighlights(
     supabase,
     postalCode,
@@ -734,11 +911,14 @@ export async function fetchOffersRadarData(
     marketDrops,
     shrinkflationAlerts,
     personalDrops,
+    stockpileAlerts,
     crossStoreHighlights,
     stats: {
       dropsCount: marketDrops.length,
       shrinkflationCount: shrinkflationAlerts.length,
       personalTrackedCount: sourceByProductId.size,
+      stockpileCount: stockpileAlerts.length,
+      nonPerishableGroupsCount,
       crossStoreHighlightsCount: crossStoreHighlights.length,
     },
   };

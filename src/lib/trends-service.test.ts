@@ -1,14 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GET as trendsGet } from '@/app/api/trends/route';
 import { sanitizeNextPath } from '@/lib/auth-client';
-import type { ProductPriceTrendRow } from '@/lib/supabase';
+import type {
+  ProductPriceTrendRow,
+  TypedSupabaseClient,
+} from '@/lib/supabase';
 import {
   detectShrinkflation,
+  fetchOffersRadarData,
   filterPersonalWatchAlerts,
+  filterStockpileAlerts,
   mapTrendRowsToRadarItems,
   sliceHistoryByDays,
   type PriceHistoryPoint,
   type ProductMetadataRow,
+  type StockpileGroupMembership,
   type SupermarketMetaRow,
 } from '@/lib/trends-service';
 
@@ -264,6 +270,162 @@ describe('mapTrendRowsToRadarItems y filterPersonalWatchAlerts', () => {
     expect(alerts[0]?.meetsDropThreshold).toBe(true);
     expect(alerts[0]?.source).toBe('watchlist');
   });
+
+  it('filterStockpileAlerts selecciona solo grupos no perecederos en mínimo 30d respetando exclusiones, maxPackSize y maxAcceptableUnitPrice', () => {
+    const extendedProducts = new Map<string, ProductMetadataRow>([
+      ...productsById.entries(),
+      [
+        'p-tier3-low',
+        {
+          id: 'p-tier3-low',
+          supermarket_id: 'sup-mercadona',
+          raw_name: 'Arroz redondo 1 kg',
+          brand: 'Hacendado',
+          category_name: 'Arroz',
+          image_url: null,
+          product_url: null,
+          net_quantity: 1,
+          unit_type: 'kg',
+        },
+      ],
+      [
+        'p-too-big',
+        {
+          id: 'p-too-big',
+          supermarket_id: 'sup-dia',
+          raw_name: 'Aceite garrafa 5 L',
+          brand: 'Dia',
+          category_name: 'Aceites',
+          image_url: null,
+          product_url: null,
+          net_quantity: 5,
+          unit_type: 'l',
+        },
+      ],
+      [
+        'p-excluded',
+        {
+          id: 'p-excluded',
+          supermarket_id: 'sup-dia',
+          raw_name: 'Café marca descartada 250 g',
+          brand: 'Otra',
+          category_name: 'Café',
+          image_url: null,
+          product_url: null,
+          net_quantity: 0.25,
+          unit_type: 'kg',
+        },
+      ],
+    ]);
+
+    const extendedRows: ProductPriceTrendRow[] = [
+      ...rows,
+      {
+        ...rows[0]!,
+        supermarket_product_id: 'p-tier3-low',
+        current_price: 1.1,
+        current_unit_price: 1.1,
+        current_base_quantity: 1,
+        delta_30d_avg_pct: -20.0,
+        is_30d_low: true,
+        is_recent_drop: false,
+      },
+      {
+        ...rows[0]!,
+        supermarket_product_id: 'p-too-big',
+        current_price: 30.0,
+        current_unit_price: 6.0,
+        current_base_quantity: 5,
+        delta_30d_avg_pct: -15.0,
+        is_30d_low: true,
+      },
+      {
+        ...rows[0]!,
+        supermarket_product_id: 'p-excluded',
+        current_price: 1.8,
+        current_unit_price: 7.2,
+        current_base_quantity: 0.25,
+        delta_30d_avg_pct: -25.0,
+        is_30d_low: true,
+      },
+    ];
+
+    const mapped = mapTrendRowsToRadarItems({
+      rows: extendedRows,
+      productsById: extendedProducts,
+      supermarketsById,
+      historyByProductId: new Map(),
+      sortMode: 'drops',
+      now: NOW,
+    });
+
+    const memberships: StockpileGroupMembership[] = [
+      {
+        categoryId: 'cat-aceite',
+        categoryName: 'Aceite Virgen Extra',
+        colorHex: '#16a34a',
+        isNonPerishable: true,
+        maxPackSize: 2, // Permite 1 L (p-drop) pero bloquea 5 L (p-too-big)
+        productId: 'p-drop',
+        qualityTier: 1,
+        maxAcceptableUnitPrice: 7.5,
+      },
+      {
+        categoryId: 'cat-aceite',
+        categoryName: 'Aceite Virgen Extra',
+        colorHex: '#16a34a',
+        isNonPerishable: true,
+        maxPackSize: 2,
+        productId: 'p-too-big',
+        qualityTier: 2,
+        maxAcceptableUnitPrice: null,
+      },
+      {
+        categoryId: 'cat-arroz',
+        categoryName: 'Arroz despensa',
+        colorHex: '#d97706',
+        isNonPerishable: true,
+        maxPackSize: null,
+        productId: 'p-tier3-low',
+        qualityTier: 3, // Elegible porque is30dLow === true
+        maxAcceptableUnitPrice: 1.2,
+      },
+      {
+        categoryId: 'cat-cafe',
+        categoryName: 'Café',
+        colorHex: '#475569',
+        isNonPerishable: true,
+        maxPackSize: null,
+        productId: 'p-excluded',
+        qualityTier: 2,
+        maxAcceptableUnitPrice: null,
+      },
+      {
+        categoryId: 'cat-fresco',
+        categoryName: 'Galletas perecederas',
+        colorHex: '#e11d48',
+        isNonPerishable: false, // Perecedero: nunca entra en acopio
+        maxPackSize: null,
+        productId: 'p-shrink',
+        qualityTier: 1,
+        maxAcceptableUnitPrice: null,
+      },
+    ];
+
+    const stockpile = filterStockpileAlerts({
+      items: mapped,
+      memberships,
+      excludedProductIds: new Set(['p-excluded']),
+    });
+
+    // Ordenado por delta30dAvgPct ASC: p-tier3-low (-20%) antes que p-drop (-12.5%)
+    expect(stockpile.map((s) => s.productId)).toEqual([
+      'p-tier3-low',
+      'p-drop',
+    ]);
+    expect(stockpile[0]?.categoryName).toBe('Arroz despensa');
+    expect(stockpile[1]?.categoryName).toBe('Aceite Virgen Extra');
+  });
 });
 
 describe('sanitizeNextPath y GET /api/trends', () => {
@@ -283,5 +445,158 @@ describe('sanitizeNextPath y GET /api/trends', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = (await response.json()) as { error: string };
     expect(body.error).toMatch(/Código postal inválido/);
+  });
+
+  it('fetchOffersRadarData rellena stockpileAlerts y stats para usuario autenticado y los deja vacíos en anónimo', async () => {
+    const tables: Record<string, Array<Record<string, unknown>>> = {
+      supermarkets: [
+        {
+          id: 'sup-dia',
+          slug: 'dia',
+          name: 'Dia',
+          data_source: 'direct_internal_api',
+        },
+      ],
+      store_zones: [
+        { id: 'z-28010', supermarket_id: 'sup-dia', postal_code: '28010' },
+      ],
+      price_watchlists: [],
+      custom_categories: [
+        {
+          id: 'cat-oil',
+          name: 'Aceite despensa',
+          color_hex: '#16a34a',
+          is_non_perishable: true,
+          max_pack_size: 2,
+        },
+        {
+          id: 'cat-fresh',
+          name: 'Fruta',
+          color_hex: '#e11d48',
+          is_non_perishable: false,
+          max_pack_size: null,
+        },
+      ],
+      custom_category_items: [
+        {
+          custom_category_id: 'cat-oil',
+          supermarket_product_id: 'p-oil',
+          quality_tier: 1,
+          max_acceptable_unit_price: 8.0,
+        },
+      ],
+      shopping_list_items: [],
+      user_product_exclusions: [],
+      supermarket_products: [
+        {
+          id: 'p-oil',
+          supermarket_id: 'sup-dia',
+          raw_name: 'Aceite de oliva virgen extra 1 L',
+          brand: 'Dia',
+          category_name: 'Aceites',
+          image_url: null,
+          product_url: null,
+          net_quantity: 1,
+          unit_type: 'l',
+        },
+      ],
+      price_records: [
+        {
+          supermarket_product_id: 'p-oil',
+          price: 6.95,
+          unit_price: 6.95,
+          base_quantity: 1,
+          valid_until: null,
+          recorded_at: '2026-12-05T03:30:00.000Z',
+        },
+      ],
+      canonical_products: [],
+    };
+
+    const trendRow: ProductPriceTrendRow = {
+      supermarket_product_id: 'p-oil',
+      store_zone_id: 'z-28010',
+      current_price: 6.95,
+      current_unit_price: 6.95,
+      current_base_quantity: 1,
+      loyalty_price: null,
+      promo_type: 'none',
+      promo_min_units: 1,
+      valid_until: null,
+      last_updated_at: '2026-12-05T03:30:00.000Z',
+      previous_price: 8.2,
+      previous_unit_price: 8.2,
+      previous_base_quantity: 1,
+      delta_prev_pct: -15.24,
+      delta_30d_avg_pct: -10.5,
+      avg_unit_price_30d: 7.77,
+      min_unit_price_30d: 6.95,
+      is_recent_drop: true,
+      is_30d_low: true,
+      is_shrinkflation: false,
+      quantity_delta_pct: 0,
+    };
+
+    const mockSupabase = {
+      from: (table: string) => {
+        const builder = {
+          select: () => builder,
+          eq: () => builder,
+          in: () => builder,
+          not: () => builder,
+          or: () => builder,
+          gte: () => builder,
+          order: () => builder,
+          limit: () => builder,
+          then: (
+            resolve: (v: { data: unknown[]; error: null }) => unknown,
+            reject?: (r: unknown) => unknown,
+          ) =>
+            Promise.resolve({ data: tables[table] ?? [], error: null }).then(
+              resolve,
+              reject,
+            ),
+        };
+        return builder;
+      },
+      rpc: vi.fn(
+        async (
+          _fn: string,
+          args?: {
+            only_shrinkflation?: boolean;
+            product_ids?: string[] | null;
+          },
+        ) => {
+          if (args?.only_shrinkflation) {
+            return { data: [], error: null };
+          }
+          if (args?.product_ids) {
+            return { data: [trendRow], error: null };
+          }
+          return { data: [trendRow], error: null };
+        },
+      ),
+    } as unknown as TypedSupabaseClient;
+
+    const now = new Date('2026-12-05T12:00:00.000Z');
+    const authData = await fetchOffersRadarData(
+      { postalCode: '28010', userId: 'user-1' },
+      { supabase: mockSupabase, now },
+    );
+
+    expect(authData.isAuthenticated).toBe(true);
+    expect(authData.stats.nonPerishableGroupsCount).toBe(1);
+    expect(authData.stats.stockpileCount).toBe(1);
+    expect(authData.stockpileAlerts).toHaveLength(1);
+    expect(authData.stockpileAlerts[0]?.categoryName).toBe('Aceite despensa');
+
+    const anonData = await fetchOffersRadarData(
+      { postalCode: '28010', userId: null },
+      { supabase: mockSupabase, now },
+    );
+    expect(anonData.isAuthenticated).toBe(false);
+    expect(anonData.stockpileAlerts).toHaveLength(0);
+    expect(anonData.stats.stockpileCount).toBe(0);
+    expect(anonData.stats.nonPerishableGroupsCount).toBe(0);
   });
 });

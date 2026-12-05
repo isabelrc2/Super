@@ -1,10 +1,11 @@
 import type {
+  PromoType,
   SupermarketSlug,
   SyncRunStatus,
   UnitType,
 } from '../../src/types/database';
 
-export type { SyncRunStatus };
+export type { PromoType, SyncRunStatus };
 
 /**
  * Contrato común de salida para todos los conectores de supermercados
@@ -26,6 +27,10 @@ export interface RawSupermarketProduct {
   productUrl?: string | null;
   postalCode: string;
   sourceUpdatedAt?: string | null;
+  loyaltyPrice?: number | null;
+  promoType?: PromoType | null;
+  promoMinUnits?: number | null;
+  validUntil?: string | null;
 }
 
 /**
@@ -45,6 +50,10 @@ export interface NormalizedIngestProduct {
   price: number;
   unit_price: number | null;
   source_updated_at: string | null;
+  loyalty_price?: number | null;
+  promo_type?: PromoType;
+  promo_min_units?: number;
+  valid_until?: string | null;
   unrecognizedReferenceFormat?: string;
 }
 

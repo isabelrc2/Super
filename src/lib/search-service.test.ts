@@ -7,6 +7,7 @@ import {
   groupSearchItemsByCanonical,
   isEanQuery,
   isOlderThanSevenDays,
+  isPriceRecordValid,
   isValidPostalCode,
   resolveFreshnessFromSyncRuns,
   selectLatestPriceRecords,
@@ -159,6 +160,44 @@ describe('selectLatestPriceRecords, sortSearchItems e isOlderThanSevenDays', () 
     expect(isOlderThanSevenDays('2026-11-20T09:00:00Z', now)).toBe(true);
     expect(isOlderThanSevenDays('2026-12-03T10:00:00Z', now)).toBe(false);
     expect(isOlderThanSevenDays(null, now)).toBe(false);
+  });
+
+  it('filtra precios promocionales caducados según valid_until (Sprint 12)', () => {
+    const now = new Date('2026-12-05T12:00:00Z');
+    expect(isPriceRecordValid(null, now)).toBe(true);
+    expect(isPriceRecordValid('2026-12-06T00:00:00Z', now)).toBe(true);
+    expect(isPriceRecordValid('2026-12-05T11:59:59Z', now)).toBe(false);
+
+    const latest = selectLatestPriceRecords(
+      [
+        {
+          supermarket_product_id: 'p1',
+          store_zone_id: 'z1',
+          recorded_at: '2026-12-05T10:00:00Z',
+          valid_until: '2026-12-05T11:00:00Z',
+          price: 2.5,
+        },
+        {
+          supermarket_product_id: 'p1',
+          store_zone_id: 'z1',
+          recorded_at: '2026-12-04T10:00:00Z',
+          valid_until: null,
+          price: 3.1,
+        },
+        {
+          supermarket_product_id: 'p2',
+          store_zone_id: 'z1',
+          recorded_at: '2026-12-05T10:00:00Z',
+          valid_until: '2026-12-04T23:59:59Z',
+          price: 1.2,
+        },
+      ],
+      now,
+    );
+
+    expect(latest.size).toBe(1);
+    expect(latest.get('p1:z1')?.price).toBe(3.1);
+    expect(latest.has('p2:z1')).toBe(false);
   });
 });
 

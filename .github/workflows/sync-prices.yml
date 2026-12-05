@@ -89,6 +89,10 @@ jobs:
         id: match
         run: npm run sync:match
 
+      - name: Refresh price trends materialized view
+        id: trends
+        run: npm run sync:trends
+
       - name: Audit normalizer & publish summary
         if: always()
         run: |
@@ -102,6 +106,7 @@ jobs:
             echo "| Dia | \`${{ steps.dia.outcome }}\` |"
             echo "| Consum | \`${{ steps.consum.outcome }}\` |"
             echo "| Emparejamiento (\`sync:match\`) | \`${{ steps.match.outcome }}\` |"
+            echo "| Refresco de tendencias (\`sync:trends\`) | \`${{ steps.trends.outcome }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "${{ steps.mercadona.outcome }}" != "success" ]; then
@@ -121,5 +126,10 @@ jobs:
 
           if [ "${{ steps.match.outcome }}" != "success" ]; then
             echo "::error::Falló el emparejamiento de productos canónicos."
+            exit 1
+          fi
+
+          if [ "${{ steps.trends.outcome }}" != "success" ]; then
+            echo "::error::Falló el refresco de la vista materializada de tendencias."
             exit 1
           fi

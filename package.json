@@ -14,12 +14,14 @@
     "sync:dia": "tsx --env-file-if-exists=.env.local workers/sync-dia.ts",
     "sync:consum": "tsx --env-file-if-exists=.env.local workers/sync-consum.ts",
     "sync:match": "tsx --env-file-if-exists=.env.local workers/match-products.ts",
+    "sync:trends": "tsx --env-file-if-exists=.env.local workers/refresh-trends.ts",
     "cleanup:mocks": "tsx --env-file-if-exists=.env.local workers/cleanup-mocks.ts",
     "audit:normalizer": "tsx --env-file-if-exists=.env.local workers/audit-normalizer.ts",
     "sync:aggregator": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts",
     "sync:aggregator:mock": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts --mock"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.49.1",
     "next": "^15.2.0",
     "react": "^19.0.0",

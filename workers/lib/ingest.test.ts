@@ -7,6 +7,9 @@ type MockPriceRow = {
   supermarket_product_id: string;
   price: number;
   unit_price?: number | null;
+  base_quantity?: number | null;
+  loyalty_price?: number | null;
+  promo_type?: string | null;
   recorded_at: string;
 };
 
@@ -449,6 +452,78 @@ describe('ingestProducts (escritura diferencial 24 h y circuit breaker)', () => 
     expect(mock.syncRunUpdates[0]?.patch).toMatchObject({
       status: 'error',
       error_message: expect.stringContaining('db upsert failed'),
+    });
+  });
+
+  it('persiste base_quantity y campos opcionales de promo/club en price_records', async () => {
+    const mock = createSupabaseMock();
+
+    const promoProduct: RawSupermarketProduct = {
+      ...SAMPLE_PRODUCT,
+      loyaltyPrice: 0.85,
+      promoType: '2nd_50_pct',
+      promoMinUnits: 2,
+      validUntil: '2026-12-31T23:59:59.000Z',
+    };
+
+    const result = await ingestProducts(mock.client, [promoProduct], {
+      supermarketSlug: 'mercadona',
+      postalCode: '28010',
+      externalStoreId: 'mad1',
+      now: NOW,
+    });
+
+    expect(result.status).toBe('ok');
+    expect(result.pricesInserted).toBe(1);
+    expect(mock.priceInserts[0]?.[0]).toMatchObject({
+      supermarket_product_id: 'prod-4241',
+      price: 0.95,
+      unit_price: 0.95,
+      base_quantity: 1,
+      loyalty_price: 0.85,
+      promo_type: '2nd_50_pct',
+      promo_min_units: 2,
+      valid_until: '2026-12-31T23:59:59.000Z',
+    });
+  });
+
+  it('inserta nuevo price_record dentro de 24 h si baja base_quantity aunque el precio de envase sea idéntico (reduflación)', async () => {
+    const twoHoursAgo = new Date(
+      NOW.getTime() - 2 * 60 * 60 * 1000,
+    ).toISOString();
+    const mock = createSupabaseMock({
+      existingPrices: [
+        {
+          supermarket_product_id: 'prod-4241',
+          price: 1.5,
+          unit_price: 3.0,
+          base_quantity: 0.5,
+          recorded_at: twoHoursAgo,
+        },
+      ],
+      filterRecentByCutoff: true,
+    });
+
+    const shrunkProduct: RawSupermarketProduct = {
+      ...SAMPLE_PRODUCT,
+      name: 'Galletas María 450 g',
+      price: 1.5,
+      referencePrice: 3.0,
+      referenceFormat: 'kg',
+      packSizeText: '450 g',
+    };
+
+    const result = await ingestProducts(mock.client, [shrunkProduct], {
+      supermarketSlug: 'mercadona',
+      postalCode: '28010',
+      now: NOW,
+    });
+
+    expect(result.pricesInserted).toBe(1);
+    expect(result.pricesSkippedUnchanged).toBe(0);
+    expect(mock.priceInserts[0]?.[0]).toMatchObject({
+      price: 1.5,
+      base_quantity: 0.45,
     });
   });
 });

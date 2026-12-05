@@ -242,20 +242,39 @@ export function isOlderThanSevenDays(
 }
 
 /**
- * Conserva únicamente el registro de precio más reciente (`recorded_at DESC`)
+ * Devuelve `true` si un registro de precio está vigente (`valid_until` nulo o >= `now`).
+ */
+export function isPriceRecordValid(
+  validUntil: string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!validUntil) {
+    return true;
+  }
+  const ms = Date.parse(validUntil);
+  if (!Number.isFinite(ms)) {
+    return true;
+  }
+  return ms >= now.getTime();
+}
+
+/**
+ * Conserva únicamente el registro de precio vigente más reciente (`recorded_at DESC`)
  * por cada par `(supermarket_product_id, store_zone_id)`.
  */
 export function selectLatestPriceRecords<
   T extends Pick<
     PriceRecord,
     'supermarket_product_id' | 'store_zone_id' | 'recorded_at'
-  >,
->(records: T[]): Map<string, T> {
-  const sorted = [...records].sort((a, b) => {
-    const aMs = a.recorded_at ? Date.parse(a.recorded_at) : 0;
-    const bMs = b.recorded_at ? Date.parse(b.recorded_at) : 0;
-    return bMs - aMs;
-  });
+  > & { valid_until?: string | null },
+>(records: T[], now: Date = new Date()): Map<string, T> {
+  const sorted = [...records]
+    .filter((record) => isPriceRecordValid(record.valid_until, now))
+    .sort((a, b) => {
+      const aMs = a.recorded_at ? Date.parse(a.recorded_at) : 0;
+      const bMs = b.recorded_at ? Date.parse(b.recorded_at) : 0;
+      return bMs - aMs;
+    });
 
   const latestByKey = new Map<string, T>();
   for (const record of sorted) {
@@ -747,7 +766,7 @@ export async function executeProductSearch(
   const products = Array.from(productsById.values());
   const productIds = products.map((p) => p.id);
 
-  // Cargar price_records en lotes de 150 IDs para evitar truncado de PostgREST (1.000 filas)
+  // Cargar price_records vigentes en lotes de 150 IDs para evitar truncado de PostgREST (1.000 filas)
   const priceRows: Array<
     Pick<
       PriceRecord,
@@ -756,21 +775,24 @@ export async function executeProductSearch(
       | 'store_zone_id'
       | 'price'
       | 'unit_price'
+      | 'valid_until'
       | 'source_updated_at'
       | 'recorded_at'
     >
   > = [];
 
+  const nowIso = now.toISOString();
   const PRICE_BATCH_SIZE = 150;
   for (let i = 0; i < productIds.length; i += PRICE_BATCH_SIZE) {
     const idBatch = productIds.slice(i, i + PRICE_BATCH_SIZE);
     const { data: batchRows, error: pricesError } = await supabase
       .from('price_records')
       .select(
-        'id, supermarket_product_id, store_zone_id, price, unit_price, source_updated_at, recorded_at',
+        'id, supermarket_product_id, store_zone_id, price, unit_price, valid_until, source_updated_at, recorded_at',
       )
       .in('store_zone_id', activeZoneIds)
       .in('supermarket_product_id', idBatch)
+      .or(`valid_until.is.null,valid_until.gte.${nowIso}`)
       .order('recorded_at', { ascending: false });
 
     if (pricesError) {
@@ -781,7 +803,7 @@ export async function executeProductSearch(
     }
   }
 
-  const latestPrices = selectLatestPriceRecords(priceRows);
+  const latestPrices = selectLatestPriceRecords(priceRows, now);
   const items: SearchProductItem[] = [];
 
   for (const product of products) {

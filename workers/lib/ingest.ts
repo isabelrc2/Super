@@ -6,6 +6,7 @@ import {
 } from '../../src/lib/normalizer';
 import type {
   PriceRecordInsert,
+  PromoType,
   SupermarketProductInsert,
   SyncRunUpdate,
   TypedSupabaseClient,
@@ -176,6 +177,21 @@ export function normalizeRawProduct(
   });
 
   const unitType = refPricing.unitType ?? quantity?.unit ?? null;
+  const loyaltyPrice = toPositiveNumber(raw.loyaltyPrice);
+  const promoType: PromoType | undefined =
+    raw.promoType &&
+    (['none', '3x2', '2nd_50_pct', '2nd_70_pct', 'pack_discount'] as const).includes(
+      raw.promoType,
+    )
+      ? raw.promoType
+      : undefined;
+  const promoMinUnits =
+    typeof raw.promoMinUnits === 'number' &&
+    Number.isInteger(raw.promoMinUnits) &&
+    raw.promoMinUnits >= 1
+      ? raw.promoMinUnits
+      : undefined;
+  const validUntil = raw.validUntil?.trim() || undefined;
 
   return {
     external_sku: externalSku,
@@ -191,6 +207,10 @@ export function normalizeRawProduct(
     price,
     unit_price: unitPrice,
     source_updated_at: raw.sourceUpdatedAt?.trim() || null,
+    ...(loyaltyPrice !== null ? { loyalty_price: round2(loyaltyPrice) } : {}),
+    ...(promoType !== undefined ? { promo_type: promoType } : {}),
+    ...(promoMinUnits !== undefined ? { promo_min_units: promoMinUnits } : {}),
+    ...(validUntil !== undefined ? { valid_until: validUntil } : {}),
     ...(refPricing.unrecognizedFormat
       ? { unrecognizedReferenceFormat: refPricing.unrecognizedFormat }
       : {}),
@@ -414,6 +434,9 @@ export async function ingestProducts(
       {
         price: number;
         unit_price: number | null | undefined;
+        base_quantity: number | null | undefined;
+        loyalty_price: number | null | undefined;
+        promo_type: string | null | undefined;
         recordedAtMs: number;
       }
     >();
@@ -426,7 +449,9 @@ export async function ingestProducts(
       for (const idBatch of chunkArray(productIds, PRICE_LOOKUP_CHUNK_SIZE)) {
         const { data: recentRows, error: recentError } = await supabase
           .from('price_records')
-          .select('supermarket_product_id, price, unit_price, recorded_at')
+          .select(
+            'supermarket_product_id, price, unit_price, base_quantity, loyalty_price, promo_type, recorded_at',
+          )
           .eq('store_zone_id', storeZone.id)
           .in('supermarket_product_id', idBatch)
           .gte('recorded_at', cutoffIso)
@@ -458,6 +483,19 @@ export async function ingestProducts(
                   : row.unit_price === null
                     ? null
                     : round4(Number(row.unit_price)),
+              base_quantity:
+                row.base_quantity === undefined
+                  ? undefined
+                  : row.base_quantity === null
+                    ? null
+                    : round4(Number(row.base_quantity)),
+              loyalty_price:
+                row.loyalty_price === undefined
+                  ? undefined
+                  : row.loyalty_price === null
+                    ? null
+                    : round2(Number(row.loyalty_price)),
+              promo_type: row.promo_type,
               recordedAtMs,
             });
           }
@@ -474,6 +512,11 @@ export async function ingestProducts(
         continue;
       }
 
+      const nextBaseQuantity =
+        product.net_quantity === null ? null : round4(product.net_quantity);
+      const nextLoyaltyPrice = product.loyalty_price ?? null;
+      const nextPromoType = product.promo_type ?? 'none';
+
       const recent = latestRecentByProductId.get(productId);
       if (recent) {
         const ageMs = now.getTime() - recent.recordedAtMs;
@@ -482,8 +525,24 @@ export async function ingestProducts(
         const sameUnitPrice =
           recent.unit_price === undefined ||
           recent.unit_price === product.unit_price;
+        const sameBaseQuantity =
+          recent.base_quantity === undefined ||
+          recent.base_quantity === nextBaseQuantity;
+        const sameLoyaltyPrice =
+          recent.loyalty_price === undefined ||
+          recent.loyalty_price === nextLoyaltyPrice;
+        const samePromoType =
+          recent.promo_type === undefined ||
+          (recent.promo_type ?? 'none') === nextPromoType;
 
-        if (withinWindow && samePrice && sameUnitPrice) {
+        if (
+          withinWindow &&
+          samePrice &&
+          sameUnitPrice &&
+          sameBaseQuantity &&
+          sameLoyaltyPrice &&
+          samePromoType
+        ) {
           pricesSkippedUnchanged += 1;
           continue;
         }
@@ -494,6 +553,19 @@ export async function ingestProducts(
         store_zone_id: storeZone.id,
         price: product.price,
         unit_price: product.unit_price,
+        base_quantity: nextBaseQuantity,
+        ...(product.loyalty_price !== undefined
+          ? { loyalty_price: product.loyalty_price }
+          : {}),
+        ...(product.promo_type !== undefined
+          ? { promo_type: product.promo_type }
+          : {}),
+        ...(product.promo_min_units !== undefined
+          ? { promo_min_units: product.promo_min_units }
+          : {}),
+        ...(product.valid_until !== undefined
+          ? { valid_until: product.valid_until }
+          : {}),
         source_updated_at: product.source_updated_at ?? startedAt,
         recorded_at: startedAt,
       });

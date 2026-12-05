@@ -1,0 +1,655 @@
+{
+    "current_category_url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/c/L2044",
+    "facets": [
+        {
+            "field": "brand_description",
+            "field_name": "Marca",
+            "filters": [
+                {
+                    "count": 3,
+                    "enabled": true,
+                    "id": "brand_description:Barilla:es",
+                    "title": "Barilla",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/barilla/c/1i0kF1bpx"
+                },
+                {
+                    "count": 14,
+                    "enabled": true,
+                    "id": "brand_description:Dia Al Diante:es",
+                    "title": "Dia Al Diante",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/dia-al-diante/c/1i0kF123j"
+                },
+                {
+                    "count": 3,
+                    "enabled": true,
+                    "id": "brand_description:Dia Al Punto:es",
+                    "title": "Dia Al Punto",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/dia-al-punto/c/1i0kF12mv"
+                },
+                {
+                    "count": 3,
+                    "enabled": true,
+                    "id": "brand_description:Dia Selección Mundial:es",
+                    "title": "Dia Selección Mundial",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/dia-seleccion-mundial/c/1i0kF12zu"
+                },
+                {
+                    "count": 1,
+                    "enabled": true,
+                    "id": "brand_description:Florette:es",
+                    "title": "Florette",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/florette/c/1i0kF1c3k"
+                },
+                {
+                    "count": 19,
+                    "enabled": true,
+                    "id": "brand_description:Gallo:es",
+                    "title": "Gallo",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/gallo/c/1i0kF18sw"
+                },
+                {
+                    "count": 3,
+                    "enabled": true,
+                    "id": "brand_description:Garofalo:es",
+                    "title": "Garofalo",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/garofalo/c/1i0kF1bti"
+                },
+                {
+                    "count": 5,
+                    "enabled": true,
+                    "id": "brand_description:La molisana:es",
+                    "title": "La molisana",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/la-molisana/c/1i0kF1bw6"
+                },
+                {
+                    "count": 1,
+                    "enabled": true,
+                    "id": "brand_description:Trevijano:es",
+                    "title": "Trevijano",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/trevijano/c/1i0kF1bju"
+                }
+            ],
+            "selected_count": 0
+        },
+        {
+            "field": "custom_gluten_free",
+            "field_name": "custom_gluten_free",
+            "filters": [
+                {
+                    "count": 6,
+                    "enabled": true,
+                    "id": "custom_gluten_free:SI:es",
+                    "title": "SI",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/sin-gluten/c/1i0kF1igj"
+                }
+            ],
+            "selected_count": 0
+        },
+        {
+            "field": "dia_brand",
+            "field_name": "dia_brand",
+            "filters": [
+                {
+                    "count": 20,
+                    "enabled": true,
+                    "id": "dia_brand:true:es",
+                    "title": "true",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/dia/c/1i0kF136o"
+                }
+            ],
+            "selected_count": 0
+        },
+        {
+            "field": "lactose_free",
+            "field_name": "Sin lactosa",
+            "filters": [
+                {
+                    "count": 2,
+                    "enabled": true,
+                    "id": "lactose_free:SI:es",
+                    "title": "SI",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/sin-lactosa/c/1i0kF18vs"
+                }
+            ],
+            "selected_count": 0
+        },
+        {
+            "field": "pasta_type",
+            "field_name": "Tipo de pasta",
+            "filters": [
+                {
+                    "count": 13,
+                    "enabled": true,
+                    "id": "pasta_type:Espaguetis y tallarines:es",
+                    "title": "Espaguetis y tallarines",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/espaguetis-y-tallarines/c/1i0kF18kn"
+                },
+                {
+                    "count": 13,
+                    "enabled": true,
+                    "id": "pasta_type:Espirales y lazos:es",
+                    "title": "Espirales y lazos",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/espirales-y-lazos/c/1i0kF18l0"
+                },
+                {
+                    "count": 16,
+                    "enabled": true,
+                    "id": "pasta_type:Macarrones:es",
+                    "title": "Macarrones",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/macarrones/c/1i0kF18l7"
+                }
+            ],
+            "selected_count": 0
+        },
+        {
+            "field": "presentation",
+            "field_name": "Tipo de producto",
+            "filters": [
+                {
+                    "count": 1,
+                    "enabled": true,
+                    "id": "presentation:Pasta:es",
+                    "title": "Pasta",
+                    "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/pasta/c/1i0kF12ln"
+                }
+            ],
+            "selected_count": 0
+        }
+    ],
+    "item_list_name": "arroz_pastas_y_legumbres_macarrones_espaguetis_y_pastas",
+    "locale": "es",
+    "login_status": "ANONYMOUS",
+    "pagination": {
+        "page_number": 1,
+        "page_size": 20,
+        "total_pages": 3
+    },
+    "plp_items": [
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Macarrones Dia Al Diante 1 Kg",
+            "expiration_days": 0,
+            "image": "/product_images/50973/50973_ISO_0_ES.jpg",
+            "object_id": "50973",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.2,
+                "price_per_unit": 1.2,
+                "strikethrough_price": 1.2
+            },
+            "sku_id": "50973",
+            "units_in_cart": 0,
+            "units_in_stock": 149,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas-secas/p/50973",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Espagueti Dia Al Diante 1 Kg",
+            "expiration_days": 0,
+            "image": "/product_images/52208/52208_ISO_0_ES.jpg",
+            "object_id": "52208",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.2,
+                "price_per_unit": 1.2,
+                "strikethrough_price": 1.2
+            },
+            "sku_id": "52208",
+            "units_in_cart": 0,
+            "units_in_stock": 793,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/52208",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Pasta de tiburones Dia Al Diante 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/1127/1127_ISO_0_ES.jpg",
+            "object_id": "1127",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 0.85,
+                "price_per_unit": 1.7,
+                "strikethrough_price": 0.85
+            },
+            "sku_id": "1127",
+            "units_in_cart": 0,
+            "units_in_stock": 133,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/1127",
+            "weight": 0
+        },
+        {
+            "allergens": [
+                {
+                    "name": "Sin gluten"
+                }
+            ],
+            "brand": "Dia Al Diante",
+            "display_name": "Espirales 100% de garbanzo Dia Al Diante 250 g",
+            "expiration_days": 0,
+            "image": "/product_images/310259/310259_ISO_0_ES.jpg",
+            "object_id": "310259",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.65,
+                "price_per_unit": 6.6,
+                "strikethrough_price": 1.65
+            },
+            "sku_id": "310259",
+            "stamp_code": "2",
+            "stamp_color": "#007491",
+            "stamp_description": "Novedad",
+            "stamp_text_color": "#FFFFFF",
+            "units_in_cart": 0,
+            "units_in_stock": 41,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/310259",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Macarrones Dia Al Diante 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/518/518_ISO_0_ES.jpg",
+            "object_id": "518",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 0.85,
+                "price_per_unit": 1.7,
+                "strikethrough_price": 0.85
+            },
+            "sku_id": "518",
+            "units_in_cart": 0,
+            "units_in_stock": 165,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/518",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Tallarines Dia Al Diante 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/74729/74729_ISO_0_ES.jpg",
+            "object_id": "74729",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 0.85,
+                "price_per_unit": 1.7,
+                "strikethrough_price": 0.85
+            },
+            "sku_id": "74729",
+            "units_in_cart": 0,
+            "units_in_stock": 1270,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/74729",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Hélices vegetales Dia Al Diante 1 Kg",
+            "expiration_days": 0,
+            "image": "/product_images/310271/310271_ISO_0_ES.jpg",
+            "object_id": "310271",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.6,
+                "price_per_unit": 1.6,
+                "strikethrough_price": 1.6
+            },
+            "sku_id": "310271",
+            "stamp_code": "2",
+            "stamp_color": "#007491",
+            "stamp_description": "Novedad",
+            "stamp_text_color": "#FFFFFF",
+            "units_in_cart": 0,
+            "units_in_stock": 127,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/310271",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Selección Mundial",
+            "display_name": "Gnocchi de patata Dia Selección Mundial 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/304384/304384_ISO_0_ES.jpg",
+            "object_id": "304384",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1,
+                "price_per_unit": 2,
+                "strikethrough_price": 1
+            },
+            "sku_id": "304384",
+            "units_in_cart": 0,
+            "units_in_stock": 55,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/304384",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Pajaritas vegetales Dia Al Diante 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/305753/305753_ISO_0_ES.jpg",
+            "object_id": "305753",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1,
+                "price_per_unit": 2,
+                "strikethrough_price": 1
+            },
+            "sku_id": "305753",
+            "units_in_cart": 0,
+            "units_in_stock": 94,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/305753",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Espagueti Dia Al Diante 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/520/520_ISO_0_ES.jpg",
+            "object_id": "520",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 0.85,
+                "price_per_unit": 1.7,
+                "strikethrough_price": 0.85
+            },
+            "sku_id": "520",
+            "stamp_code": "4",
+            "stamp_color": "#007491",
+            "stamp_description": "Mejor valorado",
+            "stamp_text_color": "#FFFFFF",
+            "units_in_cart": 0,
+            "units_in_stock": 30,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/520",
+            "weight": 0
+        },
+        {
+            "brand": "Gallo",
+            "display_name": "Plumas N.º 6 Gallo 400 g",
+            "expiration_days": 0,
+            "image": "/product_images/282672/282672_ISO_0_ES.jpg",
+            "object_id": "282672",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1,
+                "price_per_unit": 2.5,
+                "strikethrough_price": 1
+            },
+            "sku_id": "282672",
+            "units_in_cart": 0,
+            "units_in_stock": 85,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/282672",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Macarrones rayados Dia Al Diante 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/290664/290664_ISO_0_ES.jpg",
+            "object_id": "290664",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 0.85,
+                "price_per_unit": 1.7,
+                "strikethrough_price": 0.85
+            },
+            "sku_id": "290664",
+            "units_in_cart": 0,
+            "units_in_stock": 25,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/290664",
+            "weight": 0
+        },
+        {
+            "brand": "La molisana",
+            "display_name": "Maccheroni La molisana 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/312940/312940_ISO_0_ES.jpg",
+            "object_id": "312940",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.55,
+                "price_per_unit": 3.1,
+                "strikethrough_price": 1.55
+            },
+            "sku_id": "312940",
+            "units_in_cart": 0,
+            "units_in_stock": 14,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/312940",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Espaguetis integrales Dia Al Diante 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/1155/1155_ISO_0_ES.jpg",
+            "object_id": "1155",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.2,
+                "price_per_unit": 2.4,
+                "strikethrough_price": 1.2
+            },
+            "sku_id": "1155",
+            "units_in_cart": 0,
+            "units_in_stock": 57,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/1155",
+            "weight": 0
+        },
+        {
+            "brand": "Dia Al Diante",
+            "display_name": "Macarrones integrales Dia Al Diante 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/277305/277305_ISO_0_ES.jpg",
+            "object_id": "277305",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.2,
+                "price_per_unit": 2.4,
+                "strikethrough_price": 1.2
+            },
+            "sku_id": "277305",
+            "units_in_cart": 0,
+            "units_in_stock": 125,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/277305",
+            "weight": 0
+        },
+        {
+            "allergens": [
+                {
+                    "name": "Sin gluten"
+                }
+            ],
+            "brand": "Dia Al Diante",
+            "display_name": "Espirales 100% de lenteja roja Dia Al Diante 250 g",
+            "expiration_days": 0,
+            "image": "/product_images/305754/305754_ISO_0_ES.jpg",
+            "object_id": "305754",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.65,
+                "price_per_unit": 6.6,
+                "strikethrough_price": 1.65
+            },
+            "sku_id": "305754",
+            "units_in_cart": 0,
+            "units_in_stock": 8,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/305754",
+            "weight": 0
+        },
+        {
+            "brand": "Garofalo",
+            "display_name": "Tagliatelle nido Garofalo 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/188626/188626_ISO_0_ES.jpg",
+            "object_id": "188626",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 2.99,
+                "price_per_unit": 5.98,
+                "strikethrough_price": 2.99
+            },
+            "sku_id": "188626",
+            "units_in_cart": 0,
+            "units_in_stock": 86,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/188626",
+            "weight": 0
+        },
+        {
+            "brand": "La molisana",
+            "display_name": "Fusilli La Molisana 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/313669/313669_ISO_0_ES.jpg",
+            "object_id": "313669",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.55,
+                "price_per_unit": 3.1,
+                "strikethrough_price": 1.55
+            },
+            "sku_id": "313669",
+            "units_in_cart": 0,
+            "units_in_stock": 55,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/313669",
+            "weight": 0
+        },
+        {
+            "brand": "Barilla",
+            "display_name": "Espaguetis N.º 5 Barilla 500 g",
+            "expiration_days": 0,
+            "headband_promotion": "exclusive_offer",
+            "image": "/product_images/16567/16567_ISO_0_ES.jpg",
+            "object_id": "16567",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 20,
+                "is_club_price": true,
+                "is_promo_price": true,
+                "measure_unit": "KILO",
+                "price": 1.31,
+                "price_per_unit": 2.62,
+                "strikethrough_price": 1.64
+            },
+            "promotions": [
+                {
+                    "code": 548433,
+                    "description": "20% DTO. ESPAGUETIS Nº5 BARILLA 500 G",
+                    "only_club_dia": true,
+                    "short_description": "ESPAGUETIS Nº5 BARIL",
+                    "url": "/promociones/548433"
+                }
+            ],
+            "sku_id": "16567",
+            "units_in_cart": 0,
+            "units_in_stock": 88,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/16567",
+            "weight": 0
+        },
+        {
+            "brand": "La molisana",
+            "display_name": "Rigatoni La molisana 500 g",
+            "expiration_days": 0,
+            "image": "/product_images/280322/280322_ISO_0_ES.jpg",
+            "object_id": "280322",
+            "prices": {
+                "currency": "EUR",
+                "discount_percentage": 0,
+                "is_club_price": false,
+                "is_promo_price": false,
+                "measure_unit": "KILO",
+                "price": 1.79,
+                "price_per_unit": 3.58,
+                "strikethrough_price": 1.79
+            },
+            "sku_id": "280322",
+            "units_in_cart": 0,
+            "units_in_stock": 119,
+            "url": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/p/280322",
+            "weight": 0
+        }
+    ],
+    "query_id": "fae3ac41cc6bf7f7a538926e8a243008",
+    "remove_filters_uri": "/arroz-pastas-y-legumbres/macarrones-espaguetis-y-pastas/c/L2044",
+    "selected_category_id": "L2044",
+    "seo": {
+        "current_category_name": "Macarrones, espaguetis y pastas",
+        "description": "Macarrones, espaguetis y pastas",
+        "h1": "Macarrones, espaguetis y pastas",
+        "title": "Macarrones, espaguetis y pastas"
+    },
+    "sort": {
+        "direction": "desc",
+        "field": "rating"
+    },
+    "total_items": 54
+}

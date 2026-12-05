@@ -1,11 +1,19 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 7).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 8).
 
 ## Convenciones de esquema para Fase 2 (Sprints 7–11)
 - La tabla de catálogo creada en Fase 1 es `public.supermarket_products` (equivalente a `products` en la redacción abreviada de `PLAN-FASE2.md`), con clave única `(supermarket_id, external_sku)`, columna de EAN `ean_barcode` (indexada en `idx_products_ean`) y columna `brand` (añadida en `002_sync_runs_and_ean.sql`).
 - Los conectores nuevos (`sync-dia.ts`, `sync-consum.ts`) deben emitir `RawSupermarketProduct[]` (`workers/lib/types.ts`) y persistir exclusivamente a través de `ingestProducts()` (`workers/lib/ingest.ts`), respetando la ventana diferencial de 24 h, el circuit breaker y el registro en `sync_runs`.
 - Los scripts CLI deben aceptar `--cp=28010` (y mantener `--postal-code=28010` por compatibilidad).
+
+## Resuelto en Sprint 8 (Fase 2)
+- Guardados *fixtures* reales de Dia en `workers/fixtures/dia-categories.json` (`/api/v1/common-aggregator/menu-data`) y `workers/fixtures/dia-products.json` (`/api/v1/plp-back/reduced/...`, descartando `plp-insight/initial_analytics` porque omitía precio de referencia/imagen y eliminaba comas decimales).
+- Ampliados `src/lib/normalizer.ts` (`normalizeUnitType`) y `workers/lib/ingest.ts` (`resolveReferencePricing`) para normalizar los `measure_unit` reales de Dia (`KILO`, `LITRO`, `UNIDAD`, `DOCENA`, `100 GR.`, `100 ML.`) manteniendo `LAVADO`/`METRO` fuera de `€/kg|L|ud`.
+- Creado conector directo `workers/sync-dia.ts` (script `"sync:dia"` en `package.json`): exclusión de `L124` (Navidad), `L128` (Novedades) y `L150` (Ofertas), filtrado de nodos autorreferenciales `"Todo ..."` (`child.id === parent.id`, `247` hojas `L2xxx`), paginación `page=1..total_pages`, *jitter* `400–700 ms`, *backoff* exponencial (máx. 3 intentos), deduplicación por `externalId`, control de tasa de error `> 10 %` y persistencia exclusiva vía `workers/lib/ingest.ts`.
+- Creada suite `workers/sync-dia.test.ts` contra *fixtures* locales sin red (`91/91` tests totales en verde).
+- Creado `workers/cleanup-mocks.ts` (script `"cleanup:mocks"`): eliminadas las `7` filas mock antiguas de Dia en Supabase sin tocar Carrefour (`7`) ni Mercadona (`4.433`) y actualizado `supermarkets.data_source` de `dia` a `direct_internal_api` (también en `supabase/schema.sql`).
+- Validación real acotada (`npm run sync:dia -- --limit-categories=2 --cp=28010`): `11` productos reales ingestados con `status = 'ok'` en `sync_runs`, `0` inserciones duplicadas en re-ejecución inmediata y `100 %` de cobertura válida en `audit:normalizer -- --supermarket=dia`. Listo para lanzar la ingesta completa de Dia (`247` subcategorías) cuando se decida.
 
 ## Resuelto en Sprint 7 (Fase 2)
 - Creado helper compartido `workers/lib/http.ts` (`fetchWithRetry` con máximo 3 intentos y *backoff* exponencial ante HTTP `429`/`5xx` y errores de red) reutilizable en los conectores de los Sprints 8–9.

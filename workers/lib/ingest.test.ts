@@ -234,6 +234,43 @@ describe('normalizeRawProduct', () => {
     expect(aluminio?.unit_type).toBeNull();
     expect(aluminio?.unit_price).toBeNull();
     expect(aluminio?.unrecognizedReferenceFormat).toBe('m');
+
+    const diaGr = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      supermarketSlug: 'dia',
+      name: 'Percarbonato blanqueante Dia Super Paco 750 g',
+      price: 1.65,
+      referencePrice: 0.22,
+      referenceFormat: '100 GR.',
+      packSizeText: null,
+    });
+    expect(diaGr?.unit_type).toBe('kg');
+    expect(diaGr?.unit_price).toBe(2.2);
+
+    const diaMl = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      supermarketSlug: 'dia',
+      name: 'Mascarilla Elvive 310 ml',
+      price: 4.95,
+      referencePrice: 1.6,
+      referenceFormat: '100 ML.',
+      packSizeText: null,
+    });
+    expect(diaMl?.unit_type).toBe('l');
+    expect(diaMl?.unit_price).toBe(16);
+
+    const diaLavado = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      supermarketSlug: 'dia',
+      name: 'Detergente líquido marsella Dia Super Paco 61 lavados',
+      price: 5.45,
+      referencePrice: 0.09,
+      referenceFormat: 'LAVADO',
+      packSizeText: null,
+    });
+    expect(diaLavado?.unit_type).toBeNull();
+    expect(diaLavado?.unit_price).toBeNull();
+    expect(diaLavado?.unrecognizedReferenceFormat).toBe('LAVADO');
   });
 });
 

@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS supermarkets (
 INSERT INTO supermarkets (slug, name, data_source) VALUES
   ('mercadona', 'Mercadona', 'direct_internal_api'),
   ('carrefour', 'Carrefour', 'third_party_aggregator'),
-  ('dia', 'Dia', 'third_party_aggregator')
+  ('dia', 'Dia', 'direct_internal_api')
 ON CONFLICT (slug) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS store_zones (

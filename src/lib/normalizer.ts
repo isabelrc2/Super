@@ -319,12 +319,24 @@ export function normalizeUnitType(
     return null;
   }
 
-  switch (format.trim().toLowerCase()) {
+  switch (format.trim().toLowerCase().replace(/\.+$/, '')) {
     case 'kg':
+    case 'kilo':
+    case 'kilos':
+    case 'kilogramo':
+    case 'kilogramos':
       return 'kg';
     case 'l':
+    case 'lt':
+    case 'lts':
+    case 'litro':
+    case 'litros':
       return 'l';
     case 'ud':
+    case 'uds':
+    case 'unid':
+    case 'unidad':
+    case 'unidades':
       return 'ud';
     default:
       return null;

@@ -77,13 +77,18 @@ export function resolveReferencePricing(
     };
   }
 
-  const normalized = referenceFormat.trim().toLowerCase().replace(/\s+/g, ' ');
+  const normalized = referenceFormat
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, '')
+    .replace(/\s+/g, ' ');
 
   if (
     normalized === '100 g' ||
     normalized === '100g' ||
     normalized === '100 gr' ||
-    normalized === '100gr'
+    normalized === '100gr' ||
+    normalized === '100 gramos'
   ) {
     return {
       unitType: 'kg',
@@ -95,7 +100,8 @@ export function resolveReferencePricing(
     normalized === '100 ml' ||
     normalized === '100ml' ||
     normalized === '10 cl' ||
-    normalized === '10cl'
+    normalized === '10cl' ||
+    normalized === '100 mililitros'
   ) {
     return {
       unitType: 'l',
@@ -113,7 +119,8 @@ export function resolveReferencePricing(
   if (
     normalized === '100 ud' ||
     normalized === '100ud' ||
-    normalized === '100 u'
+    normalized === '100 u' ||
+    normalized === '100 unidades'
   ) {
     return {
       unitType: 'ud',

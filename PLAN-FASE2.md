@@ -92,10 +92,10 @@ Construir el conector real contra la API JSON interna de Dia, reemplazar los dat
   - Añadir script `"sync:dia": "tsx workers/sync-dia.ts"`.
 
 ### Criterios de aceptación
-- [ ] `workers/sync-dia.test.ts` en verde contra *fixtures* reales.
-- [ ] `npm run sync:dia -- --limit-categories=3` ingesta productos reales de Dia en Supabase y registra `ok` en `sync_runs`.
-- [ ] No quedan filas mock antiguas de Dia en la tabla `products`.
-- [ ] Suite completa de tests y `npm run build` en verde.
+- [x] `workers/sync-dia.test.ts` en verde contra *fixtures* reales.
+- [x] `npm run sync:dia -- --limit-categories=3` ingesta productos reales de Dia en Supabase y registra `ok` en `sync_runs`.
+- [x] No quedan filas mock antiguas de Dia en la tabla `products`.
+- [x] Suite completa de tests y `npm run build` en verde.
 
 ---
 

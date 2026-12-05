@@ -318,6 +318,9 @@ describe('normalizeUnitType', () => {
     expect(normalizeUnitType('KG')).toBe('kg');
     expect(normalizeUnitType('UD')).toBe('ud');
     expect(normalizeUnitType(' kg ')).toBe('kg');
+    expect(normalizeUnitType('KILO')).toBe('kg');
+    expect(normalizeUnitType('LITRO')).toBe('l');
+    expect(normalizeUnitType('UNIDAD')).toBe('ud');
   });
 
   it('devuelve null para formatos desconocidos o vacíos', () => {

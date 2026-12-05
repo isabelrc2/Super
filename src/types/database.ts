@@ -70,6 +70,7 @@ export type Database = {
           product_url: string | null;
           net_quantity: number | null;
           unit_type: UnitType | null;
+          canonical_product_id: string | null;
           last_seen_at: string | null;
         };
         Insert: {
@@ -85,6 +86,7 @@ export type Database = {
           product_url?: string | null;
           net_quantity?: number | null;
           unit_type?: UnitType | null;
+          canonical_product_id?: string | null;
           last_seen_at?: string | null;
         };
         Update: {
@@ -100,6 +102,7 @@ export type Database = {
           product_url?: string | null;
           net_quantity?: number | null;
           unit_type?: UnitType | null;
+          canonical_product_id?: string | null;
           last_seen_at?: string | null;
         };
         Relationships: [
@@ -108,6 +111,13 @@ export type Database = {
             columns: ['supermarket_id'];
             isOneToOne: false;
             referencedRelation: 'supermarkets';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'supermarket_products_canonical_product_id_fkey';
+            columns: ['canonical_product_id'];
+            isOneToOne: false;
+            referencedRelation: 'canonical_products';
             referencedColumns: ['id'];
           },
         ];
@@ -196,12 +206,64 @@ export type Database = {
         };
         Relationships: [];
       };
+      canonical_products: {
+        Row: {
+          id: string;
+          canonical_key: string;
+          canonical_name: string;
+          normalized_name: string;
+          brand: string | null;
+          category: string | null;
+          base_unit: UnitType | null;
+          ean: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          canonical_key: string;
+          canonical_name: string;
+          normalized_name: string;
+          brand?: string | null;
+          category?: string | null;
+          base_unit?: UnitType | null;
+          ean?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          canonical_key?: string;
+          canonical_name?: string;
+          normalized_name?: string;
+          brand?: string | null;
+          category?: string | null;
+          base_unit?: UnitType | null;
+          ean?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      find_canonical_trgm_matches: {
+        Args: {
+          candidates: unknown;
+          min_similarity?: number;
+        };
+        Returns: Array<{
+          product_id: string;
+          canonical_product_id: string;
+          similarity_score: number;
+        }>;
+      };
+      bulk_assign_canonical_products: {
+        Args: {
+          assignments: unknown;
+        };
+        Returns: number;
+      };
     };
     Enums: {
       [_ in never]: never;
@@ -218,6 +280,8 @@ export type SupermarketProduct =
   Database['public']['Tables']['supermarket_products']['Row'];
 export type PriceRecord = Database['public']['Tables']['price_records']['Row'];
 export type SyncRun = Database['public']['Tables']['sync_runs']['Row'];
+export type CanonicalProduct =
+  Database['public']['Tables']['canonical_products']['Row'];
 
 export type SupermarketInsert =
   Database['public']['Tables']['supermarkets']['Insert'];
@@ -229,3 +293,7 @@ export type PriceRecordInsert =
   Database['public']['Tables']['price_records']['Insert'];
 export type SyncRunInsert = Database['public']['Tables']['sync_runs']['Insert'];
 export type SyncRunUpdate = Database['public']['Tables']['sync_runs']['Update'];
+export type CanonicalProductInsert =
+  Database['public']['Tables']['canonical_products']['Insert'];
+export type CanonicalProductUpdate =
+  Database['public']['Tables']['canonical_products']['Update'];

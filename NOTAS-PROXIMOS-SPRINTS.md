@@ -1,11 +1,21 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 9).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 10).
 
 ## Convenciones de esquema para Fase 2 (Sprints 7–11)
 - La tabla de catálogo creada en Fase 1 es `public.supermarket_products` (equivalente a `products` en la redacción abreviada de `PLAN-FASE2.md`), con clave única `(supermarket_id, external_sku)`, columna de EAN `ean_barcode` (indexada en `idx_products_ean`) y columna `brand` (añadida en `002_sync_runs_and_ean.sql`).
 - Los conectores nuevos (`sync-dia.ts`, `sync-consum.ts`) deben emitir `RawSupermarketProduct[]` (`workers/lib/types.ts`) y persistir exclusivamente a través de `ingestProducts()` (`workers/lib/ingest.ts`), respetando la ventana diferencial de 24 h, el circuit breaker y el registro en `sync_runs`.
 - Los scripts CLI deben aceptar `--cp=28010` (y mantener `--postal-code=28010` por compatibilidad).
+
+## Resuelto en Sprint 10 (Fase 2)
+- Creada migración `supabase/migrations/004_canonical_products.sql` (y sincronizado `supabase/schema.sql`), aplicada en Supabase como `canonical_products_and_trgm`: extensión `pg_trgm` en esquema `extensions`, tabla `canonical_products` con RLS de solo `SELECT` e índice GIN trigram (`idx_canonical_trgm`), columna FK `supermarket_products.canonical_product_id` indexada y RPCs restringidos a `service_role` (`find_canonical_trgm_matches` y `bulk_assign_canonical_products`, `get_advisors` security: 0 alertas).
+- Creado motor de emparejamiento en cascada de 3 niveles `workers/match-products.ts` (`"sync:match"` en `package.json`) y tests `workers/match-products.test.ts`:
+  - Nivel 1 (EAN exacto en marcas de fabricante / EAN compartido): `7.506` productos.
+  - Nivel 2 (clave canónica determinista de marca blanca): `6.594` productos (eliminando sub-marcas de Dia/Consum/Mercadona/Carrefour y ruido de envase, preservando `sin`, `zero`, `uht`, `eco`).
+  - Nivel 3 (`pg_trgm > 0.85` acotado a misma unidad base): `579` huérfanos enlazados (`194` Mercadona, `380` Dia, `5` Consum).
+  - Ejecución en vivo sobre `19.388` productos (39s): **`19.212` asignados**, **`596` grupos comparativos en 2+ supermercados** y **`44` grupos en 3+ supermercados** (Mercadona + Dia + Consum).
+- Actualizados `src/lib/search-service.ts` (`groupSearchItemsByCanonical`, consulta equilibrada por supermercado y carga de ofertas hermanas por `canonical_product_id`), `src/lib/search-service.test.ts`, `src/app/page.tsx` y `src/components/PriceComparator.tsx` (tarjetas agrupadas con disponibilidad por cadena, filtro `2+ súper` y badge de ahorro frente al más caro).
+- Verificación en vivo de `GET /api/search?q=leche&cp=28010`: HTTP `200`, `28` grupos multi-supermercado (incluyendo `Leche entera`, `Leche semidesnatada`, `Leche desnatada` y `Dolce Gusto` cruzando Mercadona + Dia + Consum ordenados por `€/L` ascendente); **`106/106` tests en verde**, `npm run typecheck` OK y `npm run build` OK.
 
 ## Resuelto en Sprint 9 (Fase 2)
 - Creada migración `supabase/migrations/003_add_consum.sql` (y sincronizado `supabase/schema.sql`), aplicada en Supabase como `add_consum` para registrar `consum` (`direct_internal_api`).

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   FreshnessItem,
+  SearchCanonicalGroup,
   SearchProductItem,
   SearchResponse,
 } from '@/lib/search-service';
@@ -14,12 +15,12 @@ type Props = {
 };
 
 const QUICK_QUERIES = [
-  { label: 'Aceite oliva', value: 'aceite oliva' },
-  { label: 'Orégano', value: 'oregano' },
-  { label: 'Sal fina', value: 'sal fina' },
-  { label: 'Vinagre', value: 'vinagre' },
-  { label: 'Pimienta (alerta >7d)', value: 'pimienta' },
-  { label: 'EAN 8480017070081', value: '8480017070081' },
+  { label: 'Leche entera', value: 'leche entera' },
+  { label: 'Aceite oliva virgen extra', value: 'aceite oliva virgen extra' },
+  { label: 'Macarrones', value: 'macarrones' },
+  { label: 'Arroz redondo', value: 'arroz redondo' },
+  { label: 'Huevos', value: 'huevos' },
+  { label: 'Azúcar', value: 'azucar' },
 ] as const;
 
 const SUPERMARKET_STYLES: Record<
@@ -176,6 +177,7 @@ export default function PriceComparator({
   const [data, setData] = useState<SearchResponse>(initialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
+  const [onlyMultiStore, setOnlyMultiStore] = useState(false);
 
   const isFirstRender = useRef(true);
   const cpValid = /^\d{5}$/.test(postalCode.trim());
@@ -235,7 +237,9 @@ export default function PriceComparator({
     };
   }, [query, postalCode, cpValid, supabaseConfigured]);
 
-  const bestUnitPrice = data.results.find((r) => r.unitPrice !== null)?.unitPrice ?? null;
+  const visibleGroups: SearchCanonicalGroup[] = onlyMultiStore
+    ? data.groups.filter((g) => g.supermarketCount >= 2)
+    : data.groups;
   const staleCount = data.results.filter((r) => r.isStale).length;
 
   return (
@@ -414,7 +418,7 @@ export default function PriceComparator({
         </div>
       </section>
 
-      {/* Avisos y resumen de resultados */}
+      {/* Avisos, filtro multi-supermercado y resumen de resultados */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
         <div className="flex flex-wrap items-center gap-2">
           {loading ? (
@@ -424,9 +428,10 @@ export default function PriceComparator({
           ) : (
             <span>
               <strong className="font-semibold text-stone-900">
-                {data.totalResults}
+                {visibleGroups.length}
               </strong>{' '}
-              {data.totalResults === 1 ? 'resultado' : 'resultados'}
+              {visibleGroups.length === 1 ? 'producto' : 'productos'} (
+              {data.totalResults} ofertas)
               {data.query ? (
                 <>
                   {' '}
@@ -443,6 +448,21 @@ export default function PriceComparator({
               ) : null}
             </span>
           )}
+          {data.multiSupermarketGroups > 0 && (
+            <button
+              type="button"
+              onClick={() => setOnlyMultiStore((prev) => !prev)}
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                onlyMultiStore
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600/25 hover:bg-emerald-100'
+              }`}
+            >
+              {onlyMultiStore
+                ? `Mostrando solo 2+ súper (${data.multiSupermarketGroups}) ×`
+                : `Comparables en 2+ súper (${data.multiSupermarketGroups})`}
+            </button>
+          )}
           {staleCount > 0 && (
             <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-600/25">
               {staleCount} con antigüedad &gt; 7 días
@@ -450,7 +470,7 @@ export default function PriceComparator({
           )}
         </div>
         <span className="text-stone-400">
-          Ordenación: Precio Unitario ascendente
+          Ordenación: Comparativas multi-súper y mejor €/unidad
         </span>
       </div>
 
@@ -463,136 +483,183 @@ export default function PriceComparator({
         </div>
       )}
 
-      {/* Tabla comparativa */}
-      <section aria-label="Tabla comparativa de precios" className="mt-4">
-        <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
-          {data.results.length === 0 ? (
-            <div className="px-6 py-14 text-center">
-              <p className="font-serif text-lg font-medium text-stone-800">
-                {data.query
-                  ? 'No hay coincidencias para esa búsqueda en este código postal'
-                  : 'Escribe un producto o EAN para comparar precios'}
-              </p>
-              <p className="mt-1.5 text-sm text-stone-500">
-                {data.query
-                  ? `Prueba otro término o verifica que el CP ${data.postalCode} tenga categorías ingestadas (ej. CP 28010).`
-                  : 'Selecciona una prueba rápida arriba para comparar Mercadona, Carrefour y Dia.'}
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-stone-200 text-left">
-                <thead className="bg-stone-50/90 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                  <tr>
-                    <th scope="col" className="px-4 py-3.5">
-                      Supermercado
-                    </th>
-                    <th scope="col" className="px-4 py-3.5">
-                      Producto y verificación
-                    </th>
-                    <th scope="col" className="px-4 py-3.5">
-                      Formato
-                    </th>
-                    <th scope="col" className="px-4 py-3.5 text-right">
-                      Precio envase
-                    </th>
-                    <th scope="col" className="px-4 py-3.5 text-right">
-                      Precio unitario
-                    </th>
-                    <th scope="col" className="px-4 py-3.5">
-                      Fuente y antigüedad
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100 text-sm">
-                  {data.results.map((item: SearchProductItem, index: number) => {
+      {/* Tarjetas agrupadas por producto canónico */}
+      <section aria-label="Tarjetas comparativas agrupadas" className="mt-4 space-y-4">
+        {visibleGroups.length === 0 ? (
+          <div className="rounded-2xl border border-stone-200 bg-white px-6 py-14 text-center shadow-xs">
+            <p className="font-serif text-lg font-medium text-stone-800">
+              {data.query
+                ? 'No hay coincidencias para esa búsqueda en este código postal'
+                : 'Escribe un producto o EAN para comparar precios'}
+            </p>
+            <p className="mt-1.5 text-sm text-stone-500">
+              {data.query
+                ? `Prueba otro término o verifica que el CP ${data.postalCode} tenga categorías ingestadas (ej. CP 28010).`
+                : 'Selecciona una prueba rápida arriba para comparar Mercadona, Dia y Consum.'}
+            </p>
+          </div>
+        ) : (
+          visibleGroups.map((group: SearchCanonicalGroup) => {
+            const isMulti = group.supermarketCount >= 2;
+            return (
+              <article
+                key={group.groupId}
+                className={`overflow-hidden rounded-2xl border bg-white shadow-xs transition-colors ${
+                  isMulti ? 'border-emerald-200/90' : 'border-stone-200'
+                }`}
+              >
+                {/* Cabecera del grupo canónico */}
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-100 bg-stone-50/60 px-4 py-3.5 sm:px-5">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <ProductThumbnail
+                      src={group.imageUrl}
+                      alt={group.canonicalName}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-serif text-base font-semibold leading-snug text-stone-900">
+                          {group.canonicalName}
+                        </h3>
+                        {group.brand && (
+                          <span className="rounded bg-stone-200/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-stone-700">
+                            {group.brand}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {group.supermarkets.map((market) => {
+                          const style = getSupermarketStyle(market.slug);
+                          return (
+                            <span
+                              key={market.slug}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${style.badge}`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
+                              />
+                              {market.name}
+                            </span>
+                          );
+                        })}
+                        {group.ean && (
+                          <span className="font-mono text-[11px] text-stone-400">
+                            EAN {group.ean}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Mejor precio unitario y ahorro frente al más caro */}
+                  <div className="flex flex-col items-end gap-1 text-right">
+                    {group.bestUnitPrice !== null ? (
+                      <div className="font-mono text-lg font-bold text-emerald-800 tabular-nums">
+                        Desde{' '}
+                        {formatUnitPriceEs(group.bestUnitPrice, group.baseUnit)}
+                      </div>
+                    ) : (
+                      <div className="font-mono text-base font-bold text-stone-900 tabular-nums">
+                        {formatCurrencyEs(group.bestPrice)}
+                      </div>
+                    )}
+                    {group.savingsUnitAmount !== null &&
+                    group.savingsPercentage !== null &&
+                    group.savingsPercentage > 0 ? (
+                      <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900 ring-1 ring-emerald-600/20">
+                        Ahorra hasta {group.savingsPercentage}% (-
+                        {formatUnitPriceEs(
+                          group.savingsUnitAmount,
+                          group.baseUnit,
+                        )}{' '}
+                        vs. más caro)
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-stone-500">
+                        {group.offers.length}{' '}
+                        {group.offers.length === 1 ? 'oferta' : 'ofertas'} en{' '}
+                        {group.supermarketCount}{' '}
+                        {group.supermarketCount === 1
+                          ? 'supermercado'
+                          : 'supermercados'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Ofertas internas ordenadas de menor a mayor precio unitario */}
+                <div className="divide-y divide-stone-100">
+                  {group.offers.map((item: SearchProductItem, idx: number) => {
                     const style = getSupermarketStyle(item.supermarket.slug);
-                    const isBest =
-                      index === 0 &&
-                      bestUnitPrice !== null &&
-                      item.unitPrice === bestUnitPrice;
+                    const isBestOffer =
+                      idx === 0 &&
+                      group.offers.length > 1 &&
+                      item.unitPrice !== null;
 
                     return (
-                      <tr
+                      <div
                         key={`${item.supermarket.slug}-${item.id}`}
-                        className={`transition-colors ${
-                          isBest
-                            ? 'bg-emerald-50/45 hover:bg-emerald-50/70'
-                            : 'hover:bg-stone-50/80'
+                        className={`grid grid-cols-1 gap-2 px-4 py-3 text-sm sm:grid-cols-[140px_1fr_90px_90px_135px] sm:items-center sm:gap-3 sm:px-5 ${
+                          isBestOffer
+                            ? 'bg-emerald-50/40'
+                            : 'hover:bg-stone-50/70'
                         }`}
                       >
-                        {/* 1. Supermercado */}
-                        <td className="whitespace-nowrap px-4 py-3.5 align-top">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${style.badge}`}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.badge}`}
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
                             />
                             {item.supermarket.name}
                           </span>
-                          {isBest && (
-                            <div className="mt-1.5">
-                              <span className="inline-flex rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-                                Mejor €/ud
-                              </span>
-                            </div>
+                          {isBestOffer && (
+                            <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
+                              Más barato
+                            </span>
                           )}
-                        </td>
+                        </div>
 
-                        {/* 2. Foto + Nombre + Link externo */}
-                        <td className="px-4 py-3.5 align-top">
-                          <div className="flex items-start gap-3">
-                            <ProductThumbnail
-                              src={item.imageUrl}
-                              alt={item.rawName}
-                            />
-                            <div className="min-w-0">
-                              <p className="font-medium leading-snug text-stone-900">
-                                {item.rawName}
-                              </p>
-                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
-                                {item.categoryName && (
-                                  <span className="truncate max-w-xs">
-                                    {item.categoryName}
-                                  </span>
-                                )}
-                                {item.eanBarcode && (
-                                  <span className="font-mono text-[11px] text-stone-400">
-                                    EAN {item.eanBarcode}
-                                  </span>
-                                )}
-                                {item.productUrl && (
-                                  <a
-                                    href={item.productUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="font-medium text-stone-700 underline decoration-stone-300 underline-offset-2 hover:text-stone-950 hover:decoration-stone-700"
-                                  >
-                                    Verificar en tienda ↗
-                                  </a>
-                                )}
-                              </div>
-                            </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-stone-900">
+                            {item.rawName}
+                          </p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone-500">
+                            <span>{formatRelativeAge(item.effectiveUpdatedAt)}</span>
+                            {item.productUrl && (
+                              <a
+                                href={item.productUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-medium text-stone-700 underline decoration-stone-300 underline-offset-2 hover:text-stone-950"
+                              >
+                                Verificar en tienda ↗
+                              </a>
+                            )}
+                            {item.isStale && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                                &gt; 7 días
+                              </span>
+                            )}
                           </div>
-                        </td>
+                        </div>
 
-                        {/* 3. Formato */}
-                        <td className="whitespace-nowrap px-4 py-3.5 align-top font-mono text-xs font-medium text-stone-700 tabular-nums">
+                        <div className="font-mono text-xs font-medium text-stone-600 tabular-nums sm:text-right">
                           {item.formattedFormat}
-                        </td>
+                        </div>
 
-                        {/* 4. Precio Envase */}
-                        <td className="whitespace-nowrap px-4 py-3.5 text-right align-top font-mono text-sm text-stone-700 tabular-nums">
+                        <div className="font-mono text-sm text-stone-700 tabular-nums sm:text-right">
                           {formatCurrencyEs(item.price)}
-                        </td>
+                        </div>
 
-                        {/* 5. Precio Unitario */}
-                        <td className="whitespace-nowrap px-4 py-3.5 text-right align-top">
+                        <div className="sm:text-right">
                           {item.unitPrice !== null ? (
                             <span
-                              className={`font-mono text-base font-bold tabular-nums ${
-                                isBest ? 'text-emerald-800' : 'text-stone-950'
+                              className={`font-mono text-sm font-bold tabular-nums ${
+                                isBestOffer
+                                  ? 'text-emerald-800'
+                                  : 'text-stone-950'
                               }`}
                             >
                               {formatUnitPriceEs(item.unitPrice, item.unitType)}
@@ -600,33 +667,15 @@ export default function PriceComparator({
                           ) : (
                             <span className="text-xs text-stone-400">—</span>
                           )}
-                        </td>
-
-                        {/* 6. Fuente y antigüedad del dato */}
-                        <td className="whitespace-nowrap px-4 py-3.5 align-top text-xs">
-                          <div className="font-medium text-stone-700">
-                            {formatDataSourceLabel(item.supermarket.dataSource)}
-                          </div>
-                          <div className="mt-0.5 text-stone-500">
-                            {formatRelativeAge(item.effectiveUpdatedAt)}
-                          </div>
-                          <div className="font-mono text-[11px] text-stone-400 tabular-nums">
-                            {formatDateTimeEs(item.effectiveUpdatedAt)}
-                          </div>
-                          {item.isStale && (
-                            <span className="mt-1 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 ring-1 ring-amber-600/25">
-                              Desactualizado (&gt; 7 días)
-                            </span>
-                          )}
-                        </td>
-                      </tr>
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                </div>
+              </article>
+            );
+          })
+        )}
       </section>
     </div>
   );

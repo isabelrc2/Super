@@ -3,11 +3,13 @@ import { GET as searchGet } from '@/app/api/search/route';
 import {
   buildSearchTokens,
   formatNetQuantity,
+  groupSearchItemsByCanonical,
   isEanQuery,
   isOlderThanSevenDays,
   isValidPostalCode,
   selectLatestPriceRecords,
   sortSearchItems,
+  type CanonicalMeta,
   type SearchProductItem,
 } from '@/lib/search-service';
 
@@ -167,5 +169,83 @@ describe('GET /api/search Route Handler', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = (await response.json()) as { error: string };
     expect(body.error).toMatch(/Código postal inválido/);
+  });
+});
+
+describe('groupSearchItemsByCanonical (Sprint 10)', () => {
+  const mkOffer = (
+    id: string,
+    slug: string,
+    name: string,
+    canonicalProductId: string | null,
+    price: number,
+    unitPrice: number | null,
+  ): SearchProductItem => ({
+    id,
+    externalSku: id,
+    eanBarcode: null,
+    canonicalProductId,
+    rawName: name,
+    categoryName: 'Lácteos',
+    imageUrl: null,
+    productUrl: null,
+    netQuantity: 1,
+    unitType: 'l',
+    formattedFormat: '1 L',
+    price,
+    unitPrice,
+    recordedAt: '2026-12-05T00:00:00Z',
+    sourceUpdatedAt: '2026-12-05T00:00:00Z',
+    effectiveUpdatedAt: '2026-12-05T00:00:00Z',
+    isStale: false,
+    supermarket: {
+      slug,
+      name: slug.charAt(0).toUpperCase() + slug.slice(1),
+      dataSource: 'direct_internal_api',
+    },
+  });
+
+  it('agrupa por canonicalProductId, ordena ofertas internas por unitPrice ASC y calcula ahorro frente al más caro', () => {
+    const metaMap = new Map<string, CanonicalMeta>([
+      [
+        'canon-leche',
+        {
+          id: 'canon-leche',
+          canonical_key: 'leche_entera_l',
+          canonical_name: 'Leche entera',
+          brand: null,
+          category: 'Lácteos',
+          base_unit: 'l',
+          ean: null,
+        },
+      ],
+    ]);
+
+    const groups = groupSearchItemsByCanonical(
+      [
+        mkOffer('c1', 'consum', 'Leche Entera Brik 1 L', 'canon-leche', 1.0, 1.0),
+        mkOffer('m1', 'mercadona', 'Leche entera Hacendado', 'canon-leche', 0.85, 0.85),
+        mkOffer('d1', 'dia', 'Leche entera Dia Láctea 1 L', 'canon-leche', 0.96, 0.96),
+        mkOffer('single-1', 'mercadona', 'Bebida especial 1 L', null, 0.7, 0.7),
+      ],
+      metaMap,
+    );
+
+    expect(groups).toHaveLength(2);
+    // El grupo multi-supermercado aparece primero aunque haya un producto individual más barato
+    expect(groups[0]?.canonicalProductId).toBe('canon-leche');
+    expect(groups[0]?.supermarketCount).toBe(3);
+    expect(groups[0]?.offers.map((o) => o.supermarket.slug)).toEqual([
+      'mercadona',
+      'dia',
+      'consum',
+    ]);
+    expect(groups[0]?.bestUnitPrice).toBe(0.85);
+    expect(groups[0]?.worstUnitPrice).toBe(1.0);
+    expect(groups[0]?.savingsUnitAmount).toBe(0.15);
+    expect(groups[0]?.savingsPercentage).toBe(15);
+
+    expect(groups[1]?.supermarketCount).toBe(1);
+    expect(groups[1]?.savingsPercentage).toBeNull();
   });
 });

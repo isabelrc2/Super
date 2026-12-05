@@ -33,6 +33,8 @@ export type SearchProductItem = {
   id: string;
   externalSku: string;
   eanBarcode: string | null;
+  brand?: string | null;
+  canonicalProductId?: string | null;
   rawName: string;
   categoryName: string | null;
   imageUrl: string | null;
@@ -53,13 +55,46 @@ export type SearchProductItem = {
   };
 };
 
+export type CanonicalMeta = {
+  id: string;
+  canonical_key: string;
+  canonical_name: string;
+  brand: string | null;
+  category: string | null;
+  base_unit: UnitType | null;
+  ean: string | null;
+};
+
+export type SearchCanonicalGroup = {
+  groupId: string;
+  canonicalProductId: string | null;
+  canonicalName: string;
+  brand: string | null;
+  categoryName: string | null;
+  imageUrl: string | null;
+  ean: string | null;
+  baseUnit: UnitType | null;
+  supermarketCount: number;
+  supermarkets: Array<{ slug: string; name: string }>;
+  bestPrice: number;
+  bestUnitPrice: number | null;
+  worstUnitPrice: number | null;
+  savingsUnitAmount: number | null;
+  savingsPercentage: number | null;
+  hasStaleOffer: boolean;
+  offers: SearchProductItem[];
+};
+
 export type SearchResponse = {
   postalCode: string;
   query: string;
   normalizedQuery: string;
   searchMode: SearchMode;
   totalResults: number;
+  totalGroups: number;
+  multiSupermarketGroups: number;
   freshness: FreshnessItem[];
+  groups: SearchCanonicalGroup[];
   results: SearchProductItem[];
 };
 
@@ -246,6 +281,118 @@ export function sortSearchItems(
   });
 }
 
+function round4(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
+/**
+ * Agrupa resultados por `canonicalProductId`, ordena las ofertas internas por `unitPrice ASC`,
+ * calcula el mejor precio unitario y el ahorro frente a la oferta más cara del grupo,
+ * y ordena los grupos priorizando comparativas multi-supermercado por `bestUnitPrice ASC`.
+ */
+export function groupSearchItemsByCanonical(
+  items: SearchProductItem[],
+  canonicalMetaById: Map<string, CanonicalMeta> = new Map(),
+): SearchCanonicalGroup[] {
+  const buckets = new Map<string, SearchProductItem[]>();
+
+  for (const item of items) {
+    const key = item.canonicalProductId
+      ? item.canonicalProductId
+      : `single:${item.id}`;
+    const list = buckets.get(key) ?? [];
+    list.push(item);
+    buckets.set(key, list);
+  }
+
+  const groups: SearchCanonicalGroup[] = [];
+
+  for (const [groupId, rawOffers] of buckets.entries()) {
+    const offers = sortSearchItems(rawOffers);
+    const first = offers[0]!;
+    const canonicalId = first.canonicalProductId ?? null;
+    const meta = canonicalId ? canonicalMetaById.get(canonicalId) : undefined;
+
+    const seenMarkets = new Map<string, { slug: string; name: string }>();
+    for (const offer of offers) {
+      if (!seenMarkets.has(offer.supermarket.slug)) {
+        seenMarkets.set(offer.supermarket.slug, {
+          slug: offer.supermarket.slug,
+          name: offer.supermarket.name,
+        });
+      }
+    }
+
+    const validUnitPrices = offers
+      .map((o) => o.unitPrice)
+      .filter((u): u is number => u !== null && Number.isFinite(u) && u > 0);
+    const bestUnitPrice =
+      validUnitPrices.length > 0 ? Math.min(...validUnitPrices) : null;
+    const worstUnitPrice =
+      validUnitPrices.length > 0 ? Math.max(...validUnitPrices) : null;
+
+    const bestPrice = Math.min(...offers.map((o) => o.price));
+
+    let savingsUnitAmount: number | null = null;
+    let savingsPercentage: number | null = null;
+    if (
+      seenMarkets.size >= 2 &&
+      bestUnitPrice !== null &&
+      worstUnitPrice !== null &&
+      worstUnitPrice > bestUnitPrice
+    ) {
+      savingsUnitAmount = round4(worstUnitPrice - bestUnitPrice);
+      savingsPercentage = Math.round(
+        ((worstUnitPrice - bestUnitPrice) / worstUnitPrice) * 100,
+      );
+    }
+
+    groups.push({
+      groupId,
+      canonicalProductId: canonicalId,
+      canonicalName: meta?.canonical_name ?? first.rawName,
+      brand:
+        meta?.brand ??
+        offers.find((o) => o.brand)?.brand ??
+        null,
+      categoryName: meta?.category ?? first.categoryName,
+      imageUrl: offers.find((o) => o.imageUrl)?.imageUrl ?? null,
+      ean: meta?.ean ?? offers.find((o) => o.eanBarcode)?.eanBarcode ?? null,
+      baseUnit: meta?.base_unit ?? first.unitType,
+      supermarketCount: seenMarkets.size,
+      supermarkets: Array.from(seenMarkets.values()),
+      bestPrice,
+      bestUnitPrice,
+      worstUnitPrice,
+      savingsUnitAmount,
+      savingsPercentage,
+      hasStaleOffer: offers.some((o) => o.isStale),
+      offers,
+    });
+  }
+
+  return groups.sort((a, b) => {
+    const aMulti = a.supermarketCount >= 2 ? 0 : 1;
+    const bMulti = b.supermarketCount >= 2 ? 0 : 1;
+    if (aMulti !== bMulti) {
+      return aMulti - bMulti;
+    }
+
+    const aHas = a.bestUnitPrice !== null && Number.isFinite(a.bestUnitPrice);
+    const bHas = b.bestUnitPrice !== null && Number.isFinite(b.bestUnitPrice);
+    if (aHas && bHas && a.bestUnitPrice !== b.bestUnitPrice) {
+      return (a.bestUnitPrice as number) - (b.bestUnitPrice as number);
+    }
+    if (aHas !== bHas) {
+      return aHas ? -1 : 1;
+    }
+    if (a.bestPrice !== b.bestPrice) {
+      return a.bestPrice - b.bestPrice;
+    }
+    return a.canonicalName.localeCompare(b.canonicalName, 'es');
+  });
+}
+
 /**
  * Ejecuta la consulta de frescura por supermercado y búsqueda comparativa por código postal.
  */
@@ -337,7 +484,10 @@ export async function executeProductSearch(
       normalizedQuery,
       searchMode: mode,
       totalResults: 0,
+      totalGroups: 0,
+      multiSupermarketGroups: 0,
       freshness,
+      groups: [],
       results: [],
     };
   }
@@ -347,64 +497,165 @@ export async function executeProductSearch(
     .filter((id): id is string => Boolean(id));
   const activeZoneIds = activeZones.map((z) => z.id);
 
-  let productQuery = supabase
-    .from('supermarket_products')
-    .select(
-      'id, supermarket_id, external_sku, ean_barcode, raw_name, category_name, image_url, product_url, net_quantity, unit_type',
-    )
-    .in('supermarket_id', activeSupermarketIds)
-    .limit(120);
+  type ProductQueryRow = {
+    id: string;
+    supermarket_id: string | null;
+    external_sku: string;
+    ean_barcode: string | null;
+    brand: string | null;
+    canonical_product_id: string | null;
+    raw_name: string;
+    category_name: string | null;
+    image_url: string | null;
+    product_url: string | null;
+    net_quantity: number | null;
+    unit_type: UnitType | null;
+  };
 
-  if (mode === 'ean') {
-    productQuery = productQuery.eq('ean_barcode', normalizedQuery);
-  } else if (mode === 'text') {
-    for (const token of tokens) {
-      productQuery = productQuery.ilike(
-        'normalized_search_text',
-        `%${escapeIlikeToken(token)}%`,
-      );
-    }
-  } else if (mode === 'raw_name') {
-    for (const token of tokens) {
-      productQuery = productQuery.ilike(
-        'raw_name',
-        `%${escapeIlikeToken(token)}%`,
-      );
+  const PRODUCT_SELECT =
+    'id, supermarket_id, external_sku, ean_barcode, brand, canonical_product_id, raw_name, category_name, image_url, product_url, net_quantity, unit_type';
+
+  // Consultar por supermercado en paralelo para evitar que un catálogo grande desplace a otros en búsquedas amplias
+  const perMarketMatches = await Promise.all(
+    activeSupermarketIds.map(async (marketId) => {
+      let productQuery = supabase
+        .from('supermarket_products')
+        .select(PRODUCT_SELECT)
+        .eq('supermarket_id', marketId)
+        .limit(80);
+
+      if (mode === 'ean') {
+        productQuery = productQuery.eq('ean_barcode', normalizedQuery);
+      } else if (mode === 'text') {
+        for (const token of tokens) {
+          productQuery = productQuery.ilike(
+            'normalized_search_text',
+            `%${escapeIlikeToken(token)}%`,
+          );
+        }
+      } else if (mode === 'raw_name') {
+        for (const token of tokens) {
+          productQuery = productQuery.ilike(
+            'raw_name',
+            `%${escapeIlikeToken(token)}%`,
+          );
+        }
+      }
+
+      const { data, error } = await productQuery;
+      if (error) {
+        throw new Error(`Error buscando productos: ${error.message}`);
+      }
+      return (data ?? []) as ProductQueryRow[];
+    }),
+  );
+
+  const productsById = new Map<string, ProductQueryRow>();
+  for (const batch of perMarketMatches) {
+    for (const row of batch) {
+      productsById.set(row.id, row);
     }
   }
 
-  const { data: products, error: productsError } = await productQuery;
-  if (productsError) {
-    throw new Error(`Error buscando productos: ${productsError.message}`);
-  }
-
-  if (!products || products.length === 0) {
+  if (productsById.size === 0) {
     return {
       postalCode,
       query: rawQuery,
       normalizedQuery,
       searchMode: mode,
       totalResults: 0,
+      totalGroups: 0,
+      multiSupermarketGroups: 0,
       freshness,
+      groups: [],
       results: [],
     };
   }
 
-  const productIds = products.map((p) => p.id);
-  const { data: priceRows, error: pricesError } = await supabase
-    .from('price_records')
-    .select(
-      'id, supermarket_product_id, store_zone_id, price, unit_price, source_updated_at, recorded_at',
-    )
-    .in('store_zone_id', activeZoneIds)
-    .in('supermarket_product_id', productIds)
-    .order('recorded_at', { ascending: false });
+  // Enriquecer con ofertas hermanas de los mismos canonical_product_id en todos los supermercados activos
+  const matchedCanonicalIds = Array.from(
+    new Set(
+      Array.from(productsById.values())
+        .map((p) => p.canonical_product_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
 
-  if (pricesError) {
-    throw new Error(`Error cargando precios: ${pricesError.message}`);
+  const canonicalMetaById = new Map<string, CanonicalMeta>();
+
+  if (matchedCanonicalIds.length > 0) {
+    const [siblingsRes, canonicalsRes] = await Promise.all([
+      supabase
+        .from('supermarket_products')
+        .select(PRODUCT_SELECT)
+        .in('supermarket_id', activeSupermarketIds)
+        .in('canonical_product_id', matchedCanonicalIds)
+        .limit(600),
+      supabase
+        .from('canonical_products')
+        .select(
+          'id, canonical_key, canonical_name, brand, category, base_unit, ean',
+        )
+        .in('id', matchedCanonicalIds),
+    ]);
+
+    if (siblingsRes.error) {
+      throw new Error(
+        `Error cargando ofertas equivalentes: ${siblingsRes.error.message}`,
+      );
+    }
+    if (canonicalsRes.error) {
+      throw new Error(
+        `Error cargando metadatos canónicos: ${canonicalsRes.error.message}`,
+      );
+    }
+
+    for (const sibling of (siblingsRes.data ?? []) as ProductQueryRow[]) {
+      productsById.set(sibling.id, sibling);
+    }
+    for (const canon of (canonicalsRes.data ?? []) as CanonicalMeta[]) {
+      canonicalMetaById.set(canon.id, canon);
+    }
   }
 
-  const latestPrices = selectLatestPriceRecords(priceRows ?? []);
+  const products = Array.from(productsById.values());
+  const productIds = products.map((p) => p.id);
+
+  // Cargar price_records en lotes de 150 IDs para evitar truncado de PostgREST (1.000 filas)
+  const priceRows: Array<
+    Pick<
+      PriceRecord,
+      | 'id'
+      | 'supermarket_product_id'
+      | 'store_zone_id'
+      | 'price'
+      | 'unit_price'
+      | 'source_updated_at'
+      | 'recorded_at'
+    >
+  > = [];
+
+  const PRICE_BATCH_SIZE = 150;
+  for (let i = 0; i < productIds.length; i += PRICE_BATCH_SIZE) {
+    const idBatch = productIds.slice(i, i + PRICE_BATCH_SIZE);
+    const { data: batchRows, error: pricesError } = await supabase
+      .from('price_records')
+      .select(
+        'id, supermarket_product_id, store_zone_id, price, unit_price, source_updated_at, recorded_at',
+      )
+      .in('store_zone_id', activeZoneIds)
+      .in('supermarket_product_id', idBatch)
+      .order('recorded_at', { ascending: false });
+
+    if (pricesError) {
+      throw new Error(`Error cargando precios: ${pricesError.message}`);
+    }
+    if (batchRows) {
+      priceRows.push(...batchRows);
+    }
+  }
+
+  const latestPrices = selectLatestPriceRecords(priceRows);
   const items: SearchProductItem[] = [];
 
   for (const product of products) {
@@ -433,6 +684,8 @@ export async function executeProductSearch(
       id: product.id,
       externalSku: product.external_sku,
       eanBarcode: product.ean_barcode,
+      brand: product.brand,
+      canonicalProductId: product.canonical_product_id,
       rawName: product.raw_name,
       categoryName: product.category_name,
       imageUrl: product.image_url,
@@ -455,6 +708,10 @@ export async function executeProductSearch(
   }
 
   const sorted = sortSearchItems(items);
+  const groups = groupSearchItemsByCanonical(sorted, canonicalMetaById);
+  const multiSupermarketGroups = groups.filter(
+    (g) => g.supermarketCount >= 2,
+  ).length;
 
   return {
     postalCode,
@@ -462,7 +719,10 @@ export async function executeProductSearch(
     normalizedQuery,
     searchMode: mode,
     totalResults: sorted.length,
+    totalGroups: groups.length,
+    multiSupermarketGroups,
     freshness,
+    groups,
     results: sorted,
   };
 }

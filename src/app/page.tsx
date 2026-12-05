@@ -44,10 +44,28 @@ export default async function HomePage({
     normalizedQuery: query,
     searchMode: query ? 'text' : 'empty',
     totalResults: 0,
+    totalGroups: 0,
+    multiSupermarketGroups: 0,
     freshness: [
       {
         slug: 'mercadona',
         name: 'Mercadona',
+        dataSource: 'direct_internal_api',
+        postalCode,
+        hasZone: false,
+        lastRecordedAt: null,
+      },
+      {
+        slug: 'dia',
+        name: 'Dia',
+        dataSource: 'direct_internal_api',
+        postalCode,
+        hasZone: false,
+        lastRecordedAt: null,
+      },
+      {
+        slug: 'consum',
+        name: 'Consum',
         dataSource: 'direct_internal_api',
         postalCode,
         hasZone: false,
@@ -61,15 +79,8 @@ export default async function HomePage({
         hasZone: false,
         lastRecordedAt: null,
       },
-      {
-        slug: 'dia',
-        name: 'Dia',
-        dataSource: 'third_party_aggregator',
-        postalCode,
-        hasZone: false,
-        lastRecordedAt: null,
-      },
     ],
+    groups: [],
     results: [],
   };
 

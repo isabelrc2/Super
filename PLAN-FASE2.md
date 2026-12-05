@@ -143,11 +143,11 @@ Agrupar productos equivalentes entre distintos supermercados para mostrar compar
   - Añadir script `"sync:match": "tsx workers/match-products.ts"`.
 
 ### Criterios de aceptación
-- [ ] Migración `004_canonical_products.sql` aplicada en Supabase.
-- [ ] `workers/match-products.test.ts` valida los 3 niveles (EAN, marca blanca y umbral de similitud).
-- [ ] Ejecutar `npm run sync:match` enlaza productos reales entre Mercadona y Dia (y Consum si se ejecutó el Sprint 9).
-- [ ] `GET /api/search?q=leche` devuelve grupos comparativos con ofertas de al menos 2 supermercados ordenadas por €/L.
-- [ ] Suite completa de tests y `npm run build` en verde.
+- [x] Migración `004_canonical_products.sql` aplicada en Supabase.
+- [x] `workers/match-products.test.ts` valida los 3 niveles (EAN, marca blanca y umbral de similitud).
+- [x] Ejecutar `npm run sync:match` enlaza productos reales entre Mercadona y Dia (y Consum si se ejecutó el Sprint 9).
+- [x] `GET /api/search?q=leche` devuelve grupos comparativos con ofertas de al menos 2 supermercados ordenadas por €/L.
+- [x] Suite completa de tests y `npm run build` en verde.
 
 ---
 

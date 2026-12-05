@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS supermarket_products (
   product_url TEXT,
   net_quantity NUMERIC(10, 4),
   unit_type TEXT, -- 'kg' | 'l' | 'ud'
+  canonical_product_id UUID,
   last_seen_at TIMESTAMPTZ DEFAULT now(),
   UNIQUE(supermarket_id, external_sku)
 );
@@ -78,12 +79,39 @@ CREATE TABLE IF NOT EXISTS sync_runs (
 CREATE INDEX IF NOT EXISTS idx_sync_runs_lookup
   ON sync_runs(supermarket_slug, postal_code, status, finished_at DESC);
 
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;
+
+CREATE TABLE IF NOT EXISTS canonical_products (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  canonical_key TEXT UNIQUE NOT NULL,
+  canonical_name TEXT NOT NULL,
+  normalized_name TEXT NOT NULL,
+  brand TEXT,
+  category TEXT,
+  base_unit TEXT,
+  ean TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_canonical_ean
+  ON canonical_products(ean) WHERE ean IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_canonical_base_unit
+  ON canonical_products(base_unit);
+
+CREATE INDEX IF NOT EXISTS idx_canonical_trgm
+  ON canonical_products USING gin (normalized_name extensions.gin_trgm_ops);
+
+CREATE INDEX IF NOT EXISTS idx_products_canonical
+  ON supermarket_products(canonical_product_id);
+
 -- Row Level Security (lectura pública con anon/authenticated; escritura solo con service_role)
 ALTER TABLE supermarkets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE store_zones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE supermarket_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE price_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sync_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE canonical_products ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public read supermarkets" ON supermarkets;
 CREATE POLICY "Public read supermarkets"
@@ -104,3 +132,7 @@ CREATE POLICY "Public read price_records"
 DROP POLICY IF EXISTS "Public read sync_runs" ON sync_runs;
 CREATE POLICY "Public read sync_runs"
   ON sync_runs FOR SELECT TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "Public read canonical_products" ON canonical_products;
+CREATE POLICY "Public read canonical_products"
+  ON canonical_products FOR SELECT TO anon, authenticated USING (true);

@@ -1,5 +1,14 @@
 import { normalizeSearchText, stripAccents } from '@/lib/normalizer';
 import {
+  computePricePer100gProtein,
+  hasActiveNutritionFilters,
+  matchesNutritionFilters,
+  resolveNutritionFilters,
+  resolveNutritionForProducts,
+  type ProductNutritionSummary,
+  type ResolvedNutritionFilters,
+} from '@/lib/nutrition-service';
+import {
   getSupabaseClient,
   type DataSource,
   type PriceRecord,
@@ -60,6 +69,8 @@ export type SearchProductItem = {
   sourceUpdatedAt: string | null;
   effectiveUpdatedAt: string | null;
   isStale: boolean;
+  nutrition?: ProductNutritionSummary | null;
+  pricePer100gProtein?: number | null;
   supermarket: {
     slug: SupermarketSlug | string;
     name: string;
@@ -94,6 +105,8 @@ export type SearchCanonicalGroup = {
   savingsUnitAmount: number | null;
   savingsPercentage: number | null;
   hasStaleOffer: boolean;
+  nutrition?: ProductNutritionSummary | null;
+  bestPricePer100gProtein?: number | null;
   offers: SearchProductItem[];
 };
 
@@ -105,6 +118,7 @@ export type SearchResponse = {
   totalResults: number;
   totalGroups: number;
   multiSupermarketGroups: number;
+  activeFilters?: ResolvedNutritionFilters;
   freshness: FreshnessItem[];
   groups: SearchCanonicalGroup[];
   results: SearchProductItem[];
@@ -378,6 +392,16 @@ export function groupSearchItemsByCanonical(
       );
     }
 
+    const proteinPrices = offers
+      .map((o) => o.pricePer100gProtein)
+      .filter((p): p is number => typeof p === 'number' && Number.isFinite(p) && p > 0);
+    const bestPricePer100gProtein =
+      proteinPrices.length > 0 ? Math.min(...proteinPrices) : null;
+    const groupNutrition =
+      offers.find((o) => o.nutrition?.origin === 'direct')?.nutrition ??
+      offers.find((o) => o.nutrition)?.nutrition ??
+      null;
+
     groups.push({
       groupId,
       canonicalProductId: canonicalId,
@@ -398,6 +422,8 @@ export function groupSearchItemsByCanonical(
       savingsUnitAmount,
       savingsPercentage,
       hasStaleOffer: offers.some((o) => o.isStale),
+      nutrition: groupNutrition,
+      bestPricePer100gProtein,
       offers,
     });
   }
@@ -596,10 +622,17 @@ export async function fetchSupermarketFreshness(
 }
 
 /**
- * Ejecuta la consulta de frescura por supermercado y búsqueda comparativa por código postal.
+ * Ejecuta la consulta de frescura por supermercado y búsqueda comparativa por código postal,
+ * enriqueciendo opcionalmente con nutrición y aplicando filtros de dieta/alérgenos desde `product_nutrition`.
  */
 export async function executeProductSearch(
-  params: { query: string; postalCode: string },
+  params: {
+    query: string;
+    postalCode: string;
+    diet?: string[] | string | null;
+    excludeAllergens?: string[] | string | null;
+    maxNutriscore?: string | null;
+  },
   deps: { supabase?: TypedSupabaseClient; now?: Date } = {},
 ): Promise<SearchResponse> {
   const supabase = deps.supabase ?? getSupabaseClient();
@@ -608,6 +641,12 @@ export async function executeProductSearch(
   const rawQuery = params.query.trim();
 
   const { mode, normalizedQuery, tokens } = buildSearchTokens(rawQuery);
+  const activeFilters = resolveNutritionFilters({
+    diet: params.diet,
+    excludeAllergens: params.excludeAllergens,
+    maxNutriscore: params.maxNutriscore,
+  });
+  const hasNutritionFilters = hasActiveNutritionFilters(activeFilters);
 
   const { supermarkets, zones, freshness } = await fetchSupermarketFreshness(
     supabase,
@@ -622,7 +661,7 @@ export async function executeProductSearch(
   );
 
   const activeZones = zones;
-  if (mode === 'empty' || activeZones.length === 0) {
+  if ((mode === 'empty' && !hasNutritionFilters) || activeZones.length === 0) {
     return {
       postalCode,
       query: rawQuery,
@@ -631,6 +670,7 @@ export async function executeProductSearch(
       totalResults: 0,
       totalGroups: 0,
       multiSupermarketGroups: 0,
+      activeFilters,
       freshness,
       groups: [],
       results: [],
@@ -660,45 +700,116 @@ export async function executeProductSearch(
   const PRODUCT_SELECT =
     'id, supermarket_id, external_sku, ean_barcode, brand, canonical_product_id, raw_name, category_name, image_url, product_url, net_quantity, unit_type';
 
-  // Consultar por supermercado en paralelo para evitar que un catálogo grande desplace a otros en búsquedas amplias
-  const perMarketMatches = await Promise.all(
-    activeSupermarketIds.map(async (marketId) => {
-      let productQuery = supabase
-        .from('supermarket_products')
-        .select(PRODUCT_SELECT)
-        .eq('supermarket_id', marketId)
-        .limit(80);
-
-      if (mode === 'ean') {
-        productQuery = productQuery.eq('ean_barcode', normalizedQuery);
-      } else if (mode === 'text') {
-        for (const token of tokens) {
-          productQuery = productQuery.ilike(
-            'normalized_search_text',
-            `%${escapeIlikeToken(token)}%`,
-          );
-        }
-      } else if (mode === 'raw_name') {
-        for (const token of tokens) {
-          productQuery = productQuery.ilike(
-            'raw_name',
-            `%${escapeIlikeToken(token)}%`,
-          );
-        }
-      }
-
-      const { data, error } = await productQuery;
-      if (error) {
-        throw new Error(`Error buscando productos: ${error.message}`);
-      }
-      return (data ?? []) as ProductQueryRow[];
-    }),
-  );
-
   const productsById = new Map<string, ProductQueryRow>();
-  for (const batch of perMarketMatches) {
-    for (const row of batch) {
-      productsById.set(row.id, row);
+
+  if (mode === 'empty' && hasNutritionFilters) {
+    // Búsqueda guiada únicamente por filtros dietéticos/alérgenos usando índices GIN de product_nutrition
+    let nutQuery = supabase
+      .from('product_nutrition')
+      .select('ean')
+      .limit(120);
+
+    if (activeFilters.dietLabels.length > 0) {
+      nutQuery = nutQuery.contains('diet_labels', activeFilters.dietLabels);
+    }
+    if (activeFilters.maxNutriscore) {
+      const allowedGrades = ['a', 'b', 'c', 'd', 'e'].slice(
+        0,
+        ['a', 'b', 'c', 'd', 'e'].indexOf(activeFilters.maxNutriscore) + 1,
+      );
+      nutQuery = nutQuery.in('nutriscore_grade', allowedGrades);
+    }
+    if (activeFilters.excludeAllergens.length > 0) {
+      nutQuery = nutQuery.or(
+        'ingredients_text.not.is.null,proteins_100g.not.is.null,energy_kcal_100g.not.is.null',
+      );
+    }
+
+    const { data: matchedNutRows, error: nutError } = await nutQuery;
+    if (nutError) {
+      throw new Error(`Error filtrando nutrición: ${nutError.message}`);
+    }
+    const candidateEans = Array.from(
+      new Set((matchedNutRows ?? []).map((r) => r.ean).filter(Boolean)),
+    );
+
+    if (candidateEans.length > 0) {
+      const [directProdsRes, canonMatchesRes] = await Promise.all([
+        supabase
+          .from('supermarket_products')
+          .select(PRODUCT_SELECT)
+          .in('supermarket_id', activeSupermarketIds)
+          .in('ean_barcode', candidateEans)
+          .limit(200),
+        supabase
+          .from('canonical_products')
+          .select('id')
+          .in('ean', candidateEans)
+          .limit(120),
+      ]);
+
+      if (directProdsRes.error) {
+        throw new Error(
+          `Error buscando productos por EAN nutricional: ${directProdsRes.error.message}`,
+        );
+      }
+      for (const row of (directProdsRes.data ?? []) as ProductQueryRow[]) {
+        productsById.set(row.id, row);
+      }
+
+      const canonIdsFromNut = (canonMatchesRes.data ?? []).map((c) => c.id);
+      if (canonIdsFromNut.length > 0) {
+        const { data: canonProds } = await supabase
+          .from('supermarket_products')
+          .select(PRODUCT_SELECT)
+          .in('supermarket_id', activeSupermarketIds)
+          .in('canonical_product_id', canonIdsFromNut)
+          .limit(200);
+        for (const row of (canonProds ?? []) as ProductQueryRow[]) {
+          productsById.set(row.id, row);
+        }
+      }
+    }
+  } else {
+    // Consultar por supermercado en paralelo para evitar que un catálogo grande desplace a otros en búsquedas amplias
+    const perMarketMatches = await Promise.all(
+      activeSupermarketIds.map(async (marketId) => {
+        let productQuery = supabase
+          .from('supermarket_products')
+          .select(PRODUCT_SELECT)
+          .eq('supermarket_id', marketId)
+          .limit(80);
+
+        if (mode === 'ean') {
+          productQuery = productQuery.eq('ean_barcode', normalizedQuery);
+        } else if (mode === 'text') {
+          for (const token of tokens) {
+            productQuery = productQuery.ilike(
+              'normalized_search_text',
+              `%${escapeIlikeToken(token)}%`,
+            );
+          }
+        } else if (mode === 'raw_name') {
+          for (const token of tokens) {
+            productQuery = productQuery.ilike(
+              'raw_name',
+              `%${escapeIlikeToken(token)}%`,
+            );
+          }
+        }
+
+        const { data, error } = await productQuery;
+        if (error) {
+          throw new Error(`Error buscando productos: ${error.message}`);
+        }
+        return (data ?? []) as ProductQueryRow[];
+      }),
+    );
+
+    for (const batch of perMarketMatches) {
+      for (const row of batch) {
+        productsById.set(row.id, row);
+      }
     }
   }
 
@@ -711,6 +822,7 @@ export async function executeProductSearch(
       totalResults: 0,
       totalGroups: 0,
       multiSupermarketGroups: 0,
+      activeFilters,
       freshness,
       groups: [],
       results: [],
@@ -765,43 +877,59 @@ export async function executeProductSearch(
 
   const products = Array.from(productsById.values());
   const productIds = products.map((p) => p.id);
+  const canonicalEanById = new Map<string, string | null>(
+    Array.from(canonicalMetaById.entries()).map(([id, meta]) => [id, meta.ean]),
+  );
 
-  // Cargar price_records vigentes en lotes de 150 IDs para evitar truncado de PostgREST (1.000 filas)
-  const priceRows: Array<
-    Pick<
-      PriceRecord,
-      | 'id'
-      | 'supermarket_product_id'
-      | 'store_zone_id'
-      | 'price'
-      | 'unit_price'
-      | 'valid_until'
-      | 'source_updated_at'
-      | 'recorded_at'
-    >
-  > = [];
-
+  // Cargar price_records vigentes en lotes de 150 IDs y nutrición por PK en paralelo (cero llamadas externas)
   const nowIso = now.toISOString();
   const PRICE_BATCH_SIZE = 150;
-  for (let i = 0; i < productIds.length; i += PRICE_BATCH_SIZE) {
-    const idBatch = productIds.slice(i, i + PRICE_BATCH_SIZE);
-    const { data: batchRows, error: pricesError } = await supabase
-      .from('price_records')
-      .select(
-        'id, supermarket_product_id, store_zone_id, price, unit_price, valid_until, source_updated_at, recorded_at',
-      )
-      .in('store_zone_id', activeZoneIds)
-      .in('supermarket_product_id', idBatch)
-      .or(`valid_until.is.null,valid_until.gte.${nowIso}`)
-      .order('recorded_at', { ascending: false });
 
-    if (pricesError) {
-      throw new Error(`Error cargando precios: ${pricesError.message}`);
+  const loadPriceRows = async () => {
+    const rows: Array<
+      Pick<
+        PriceRecord,
+        | 'id'
+        | 'supermarket_product_id'
+        | 'store_zone_id'
+        | 'price'
+        | 'unit_price'
+        | 'valid_until'
+        | 'source_updated_at'
+        | 'recorded_at'
+      >
+    > = [];
+
+    for (let i = 0; i < productIds.length; i += PRICE_BATCH_SIZE) {
+      const idBatch = productIds.slice(i, i + PRICE_BATCH_SIZE);
+      const { data: batchRows, error: pricesError } = await supabase
+        .from('price_records')
+        .select(
+          'id, supermarket_product_id, store_zone_id, price, unit_price, valid_until, source_updated_at, recorded_at',
+        )
+        .in('store_zone_id', activeZoneIds)
+        .in('supermarket_product_id', idBatch)
+        .or(`valid_until.is.null,valid_until.gte.${nowIso}`)
+        .order('recorded_at', { ascending: false });
+
+      if (pricesError) {
+        throw new Error(`Error cargando precios: ${pricesError.message}`);
+      }
+      if (batchRows) {
+        rows.push(...batchRows);
+      }
     }
-    if (batchRows) {
-      priceRows.push(...batchRows);
-    }
-  }
+    return rows;
+  };
+
+  const [priceRows, nutritionByProductId] = await Promise.all([
+    loadPriceRows(),
+    resolveNutritionForProducts({
+      products,
+      canonicalEanById,
+      supabase,
+    }),
+  ]);
 
   const latestPrices = selectLatestPriceRecords(priceRows, now);
   const items: SearchProductItem[] = [];
@@ -821,12 +949,25 @@ export async function executeProductSearch(
       continue;
     }
 
+    const nutrition = nutritionByProductId.get(product.id) ?? null;
+    if (
+      hasNutritionFilters &&
+      !matchesNutritionFilters(nutrition, activeFilters)
+    ) {
+      continue;
+    }
+
     const netQuantity =
       product.net_quantity === null ? null : Number(product.net_quantity);
     const unitPrice =
       latestPrice.unit_price === null ? null : Number(latestPrice.unit_price);
     const effectiveUpdatedAt =
       latestPrice.source_updated_at ?? latestPrice.recorded_at ?? null;
+    const pricePer100gProtein = computePricePer100gProtein({
+      unitPrice,
+      unitType: product.unit_type,
+      proteins100g: nutrition?.proteins100g ?? null,
+    });
 
     items.push({
       id: product.id,
@@ -847,6 +988,8 @@ export async function executeProductSearch(
       sourceUpdatedAt: latestPrice.source_updated_at,
       effectiveUpdatedAt,
       isStale: isOlderThanSevenDays(effectiveUpdatedAt, now),
+      nutrition,
+      pricePer100gProtein,
       supermarket: {
         slug: market.slug,
         name: market.name,
@@ -869,6 +1012,7 @@ export async function executeProductSearch(
     totalResults: sorted.length,
     totalGroups: groups.length,
     multiSupermarketGroups,
+    activeFilters,
     freshness,
     groups,
     results: sorted,

@@ -15,6 +15,7 @@
     "sync:consum": "tsx --env-file-if-exists=.env.local workers/sync-consum.ts",
     "sync:match": "tsx --env-file-if-exists=.env.local workers/match-products.ts",
     "sync:trends": "tsx --env-file-if-exists=.env.local workers/refresh-trends.ts",
+    "sync:nutrition": "tsx --env-file-if-exists=.env.local workers/enrich-nutrition.ts",
     "cleanup:mocks": "tsx --env-file-if-exists=.env.local workers/cleanup-mocks.ts",
     "audit:normalizer": "tsx --env-file-if-exists=.env.local workers/audit-normalizer.ts",
     "sync:aggregator": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts",

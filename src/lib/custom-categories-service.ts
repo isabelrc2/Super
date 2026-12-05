@@ -1,4 +1,9 @@
 import {
+  computePricePer100gProtein,
+  resolveNutritionForProducts,
+  type ProductNutritionSummary,
+} from '@/lib/nutrition-service';
+import {
   DEFAULT_POSTAL_CODE,
   formatNetQuantity,
   isValidPostalCode,
@@ -89,6 +94,7 @@ export type EnrichedCategoryItem = {
   notes: string | null;
   createdAt: string;
   rawName: string;
+  eanBarcode?: string | null;
   brand: string | null;
   categoryName: string | null;
   canonicalProductId: string | null;
@@ -115,7 +121,28 @@ export type EnrichedCategoryItem = {
   is30dLow: boolean;
   isShrinkflation: boolean;
   isWatched: boolean;
+  nutrition?: ProductNutritionSummary | null;
+  pricePer100gProtein?: number | null;
   eligibility: SubstituteEligibility;
+};
+
+export type SubstituteProteinBarEntry = {
+  item: EnrichedCategoryItem & { pricePer100gProtein: number };
+  widthPct: number;
+  savingsVsWorstPct: number;
+  deltaVsBestPct: number;
+  isBestEligible: boolean;
+};
+
+export type SubstituteProteinBarSection = {
+  unitSuffix: '€/100 g prot.';
+  minProteinPrice: number;
+  maxProteinPrice: number;
+  bestEligibleItemId: string | null;
+  bestEligibleProteinPrice: number | null;
+  eligibleCount: number;
+  totalCount: number;
+  bars: SubstituteProteinBarEntry[];
 };
 
 export type SubstituteBarEntry = {
@@ -161,6 +188,7 @@ export type CustomCategorySummary = {
 export type SuggestedSubstituteProduct = {
   productId: string;
   rawName: string;
+  eanBarcode?: string | null;
   brand: string | null;
   imageUrl: string | null;
   formattedFormat: string;
@@ -179,6 +207,7 @@ export type CustomCategoryDetail = {
   postalCode: string;
   items: EnrichedCategoryItem[];
   barSections: SubstituteBarSection[];
+  proteinBarSection?: SubstituteProteinBarSection | null;
   unpricedItems: EnrichedCategoryItem[];
   suggestedProducts: SuggestedSubstituteProduct[];
 };
@@ -189,6 +218,7 @@ export type EnrichedProductExclusion = {
   reason: string | null;
   createdAt: string;
   rawName: string;
+  eanBarcode?: string | null;
   brand: string | null;
   imageUrl: string | null;
   formattedFormat: string;
@@ -601,6 +631,119 @@ export function computeSubstituteBarSections(
   }
 
   return { sections, unpricedItems };
+}
+
+/**
+ * Calcula las barras horizontales proporcionales en `€/100 g de proteína` unificando
+ * productos medidos en `kg` y `l` que dispongan de `proteins_100g > 0` en Open Food Facts.
+ */
+export function computeSubstituteProteinSection(
+  items: EnrichedCategoryItem[],
+  options: { includeIneligible?: boolean } = {},
+): {
+  proteinSection: SubstituteProteinBarSection | null;
+  itemsWithoutProtein: EnrichedCategoryItem[];
+} {
+  const includeIneligible = options.includeIneligible ?? true;
+  const pricedWithProtein: Array<
+    EnrichedCategoryItem & { pricePer100gProtein: number }
+  > = [];
+  const itemsWithoutProtein: EnrichedCategoryItem[] = [];
+
+  for (const item of items) {
+    const computedProteinPrice =
+      item.pricePer100gProtein !== undefined && item.pricePer100gProtein !== null
+        ? item.pricePer100gProtein
+        : computePricePer100gProtein({
+            unitPrice: item.currentUnitPrice,
+            unitType: item.unitType,
+            proteins100g: item.nutrition?.proteins100g ?? null,
+          });
+
+    if (
+      item.currentPrice === null ||
+      computedProteinPrice === null ||
+      !Number.isFinite(computedProteinPrice) ||
+      computedProteinPrice <= 0
+    ) {
+      itemsWithoutProtein.push(item);
+      continue;
+    }
+
+    pricedWithProtein.push({
+      ...item,
+      pricePer100gProtein: computedProteinPrice,
+    });
+  }
+
+  const sorted = [...pricedWithProtein].sort((a, b) => {
+    if (a.pricePer100gProtein !== b.pricePer100gProtein) {
+      return a.pricePer100gProtein - b.pricePer100gProtein;
+    }
+    if (a.qualityTier !== b.qualityTier) {
+      return a.qualityTier - b.qualityTier;
+    }
+    const aPrice = a.currentPrice ?? Number.POSITIVE_INFINITY;
+    const bPrice = b.currentPrice ?? Number.POSITIVE_INFINITY;
+    if (aPrice !== bPrice) {
+      return aPrice - bPrice;
+    }
+    return a.rawName.localeCompare(b.rawName, 'es');
+  });
+
+  const visibleItems = includeIneligible
+    ? sorted
+    : sorted.filter((i) => i.eligibility.isEligible);
+
+  if (visibleItems.length === 0) {
+    return { proteinSection: null, itemsWithoutProtein };
+  }
+
+  const prices = visibleItems.map((i) => i.pricePer100gProtein);
+  const minProteinPrice = Math.min(...prices);
+  const maxProteinPrice = Math.max(...prices);
+  const bestEligible = visibleItems.find((i) => i.eligibility.isEligible) ?? null;
+  const bestEligibleProteinPrice = bestEligible?.pricePer100gProtein ?? null;
+  const referenceBestPrice = bestEligibleProteinPrice ?? minProteinPrice;
+
+  const bars: SubstituteProteinBarEntry[] = visibleItems.map((item) => {
+    const price = item.pricePer100gProtein;
+    const widthPct =
+      maxProteinPrice > 0
+        ? Math.max(8, Math.min(100, Math.round((price / maxProteinPrice) * 100)))
+        : 100;
+    const savingsVsWorstPct =
+      maxProteinPrice > price && maxProteinPrice > 0
+        ? round1(((maxProteinPrice - price) / maxProteinPrice) * 100)
+        : 0;
+    const deltaVsBestPct =
+      referenceBestPrice > 0 && price > referenceBestPrice
+        ? round1(((price - referenceBestPrice) / referenceBestPrice) * 100)
+        : 0;
+
+    return {
+      item,
+      widthPct,
+      savingsVsWorstPct,
+      deltaVsBestPct,
+      isBestEligible:
+        bestEligible !== null && item.itemId === bestEligible.itemId,
+    };
+  });
+
+  return {
+    proteinSection: {
+      unitSuffix: '€/100 g prot.',
+      minProteinPrice,
+      maxProteinPrice,
+      bestEligibleItemId: bestEligible?.itemId ?? null,
+      bestEligibleProteinPrice,
+      eligibleCount: visibleItems.filter((i) => i.eligibility.isEligible).length,
+      totalCount: visibleItems.length,
+      bars,
+    },
+    itemsWithoutProtein,
+  };
 }
 
 export async function resolveUserPostalCode(
@@ -1203,7 +1346,7 @@ export async function fetchCustomCategoryDetail(
       supabase
         .from('supermarket_products')
         .select(
-          'id, supermarket_id, raw_name, brand, category_name, canonical_product_id, image_url, product_url, net_quantity, unit_type',
+          'id, supermarket_id, ean_barcode, raw_name, brand, category_name, canonical_product_id, image_url, product_url, net_quantity, unit_type',
         )
         .in('id', productIds),
       zoneIds.length > 0
@@ -1226,9 +1369,8 @@ export async function fetchCustomCategoryDetail(
       }),
     ]);
 
-    const productsById = new Map(
-      (productsRes.data ?? []).map((p) => [p.id, p]),
-    );
+    const fetchedProducts = productsRes.data ?? [];
+    const productsById = new Map(fetchedProducts.map((p) => [p.id, p]));
     const latestPrices = selectLatestPriceRecords(priceRes.data ?? [], now);
     const trendByProductId = new Map<string, ProductPriceTrendRow>();
     for (const row of (trendsRes.data ?? []) as ProductPriceTrendRow[]) {
@@ -1236,6 +1378,48 @@ export async function fetchCustomCategoryDetail(
         trendByProductId.set(row.supermarket_product_id, row);
       }
     }
+
+    // Resolver nutrición por EAN directo + herencia canónica (canonical_products.ean y hermanos)
+    const groupCanonicalIds = Array.from(
+      new Set(
+        fetchedProducts
+          .map((p) => p.canonical_product_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const canonicalEanById = new Map<string, string | null>();
+    if (groupCanonicalIds.length > 0) {
+      const [canonRes, siblingEansRes] = await Promise.all([
+        supabase
+          .from('canonical_products')
+          .select('id, ean')
+          .in('id', groupCanonicalIds),
+        supabase
+          .from('supermarket_products')
+          .select('canonical_product_id, ean_barcode')
+          .in('canonical_product_id', groupCanonicalIds)
+          .not('ean_barcode', 'is', null)
+          .limit(200),
+      ]);
+      for (const c of canonRes.data ?? []) {
+        canonicalEanById.set(c.id, c.ean);
+      }
+      for (const s of siblingEansRes.data ?? []) {
+        if (
+          s.canonical_product_id &&
+          s.ean_barcode &&
+          !canonicalEanById.get(s.canonical_product_id)
+        ) {
+          canonicalEanById.set(s.canonical_product_id, s.ean_barcode);
+        }
+      }
+    }
+
+    const nutritionByProductId = await resolveNutritionForProducts({
+      products: fetchedProducts,
+      canonicalEanById,
+      supabase,
+    });
 
     for (const item of rawItems) {
       const product = productsById.get(item.supermarket_product_id);
@@ -1268,6 +1452,12 @@ export async function fetchCustomCategoryDetail(
       const maxAcceptableUnitPrice = toFiniteNumber(
         item.max_acceptable_unit_price,
       );
+      const nutrition = nutritionByProductId.get(product.id) ?? null;
+      const pricePer100gProtein = computePricePer100gProtein({
+        unitPrice: currentUnitPrice,
+        unitType: product.unit_type,
+        proteins100g: nutrition?.proteins100g ?? null,
+      });
 
       const eligibility = evaluateSubstituteEligibility({
         isExcluded,
@@ -1290,6 +1480,7 @@ export async function fetchCustomCategoryDetail(
         notes: item.notes,
         createdAt: item.created_at,
         rawName: product.raw_name,
+        eanBarcode: product.ean_barcode,
         brand: product.brand,
         categoryName: product.category_name,
         canonicalProductId: product.canonical_product_id,
@@ -1324,6 +1515,8 @@ export async function fetchCustomCategoryDetail(
         is30dLow,
         isShrinkflation: Boolean(trend?.is_shrinkflation),
         isWatched: watchedIds.has(product.id),
+        nutrition,
+        pricePer100gProtein,
         eligibility,
       });
     }
@@ -1404,12 +1597,17 @@ export async function fetchCustomCategoryDetail(
     enrichedItems,
     { includeIneligible: true },
   );
+  const { proteinSection: proteinBarSection } = computeSubstituteProteinSection(
+    enrichedItems,
+    { includeIneligible: true },
+  );
 
   return {
     category: category as CustomCategory,
     postalCode,
     items: enrichedItems,
     barSections,
+    proteinBarSection,
     unpricedItems,
     suggestedProducts: suggestedProducts.slice(0, 8),
   };

@@ -1,12 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  computeSubstituteProteinSection,
+  formatUnitSuffix,
   QUALITY_TIER_META,
   type EnrichedCategoryItem,
   type IneligibleReason,
   type SubstituteBarSection,
 } from '@/lib/custom-categories-service';
+import {
+  formatAllergenLabelEs,
+  formatDietLabelEs,
+  type NutriscoreGrade,
+} from '@/lib/nutrition-service';
 
 type Props = {
   sections: SubstituteBarSection[];
@@ -50,6 +57,14 @@ function getMarketStyle(slug: string) {
     }
   );
 }
+
+const NUTRISCORE_STYLES: Record<NutriscoreGrade, string> = {
+  a: 'bg-emerald-700 text-white',
+  b: 'bg-lime-600 text-white',
+  c: 'bg-amber-400 text-stone-950',
+  d: 'bg-orange-500 text-white',
+  e: 'bg-rose-600 text-white',
+};
 
 function formatEuroEs(value: number): string {
   return new Intl.NumberFormat('es-ES', {
@@ -95,6 +110,32 @@ export default function SubstituteBarChart({
   postalCode,
 }: Props) {
   const [onlyEligible, setOnlyEligible] = useState(false);
+  const [metricMode, setMetricMode] = useState<'unit' | 'protein'>('unit');
+
+  const allItems = useMemo(() => {
+    const fromSections = sections.flatMap((section) =>
+      section.bars.map((bar) => bar.item),
+    );
+    return [...fromSections, ...unpricedItems];
+  }, [sections, unpricedItems]);
+
+  const { proteinSection: allProteinSection, itemsWithoutProtein } = useMemo(
+    () =>
+      computeSubstituteProteinSection(allItems, {
+        includeIneligible: !onlyEligible,
+      }),
+    [allItems, onlyEligible],
+  );
+
+  const hasAnyProteinData = useMemo(() => {
+    const check = computeSubstituteProteinSection(allItems, {
+      includeIneligible: true,
+    });
+    return check.proteinSection !== null;
+  }, [allItems]);
+
+  const activeMetricMode =
+    metricMode === 'protein' && hasAnyProteinData ? 'protein' : 'unit';
 
   const hasAnyIneligible = sections.some(
     (section) => section.eligibleCount < section.totalCount,
@@ -125,40 +166,304 @@ export default function SubstituteBarChart({
             Comparativa visual de sustitutos
           </h2>
           <p className="text-xs text-stone-500">
-            Barras proporcionales al precio unitario en CP {postalCode} (menor
-            barra = más barato).
+            {activeMetricMode === 'protein'
+              ? `Barras proporcionales al coste por 100 g de proteína en CP ${postalCode} (menor barra = proteína más económica).`
+              : `Barras proporcionales al precio unitario en CP ${postalCode} (menor barra = más barato).`}
           </p>
         </div>
 
-        {hasAnyIneligible && (
-          <div className="inline-flex rounded-xl bg-stone-100 p-1 text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Conmutador €/kg · €/L ↔ €/100 g de proteína */}
+          <div
+            role="group"
+            aria-label="Métrica de comparación"
+            className="inline-flex rounded-xl bg-stone-100 p-1 text-xs font-semibold"
+          >
             <button
               type="button"
-              onClick={() => setOnlyEligible(false)}
+              onClick={() => setMetricMode('unit')}
               className={`rounded-lg px-2.5 py-1 transition ${
-                !onlyEligible
+                activeMetricMode === 'unit'
                   ? 'bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
-              Mostrar todos
+              €/kg · €/L
             </button>
             <button
               type="button"
-              onClick={() => setOnlyEligible(true)}
+              disabled={!hasAnyProteinData}
+              title={
+                hasAnyProteinData
+                  ? 'Comparar por coste de 100 g de proteína (Open Food Facts)'
+                  : 'Sin datos de proteína en Open Food Facts para este grupo'
+              }
+              onClick={() => setMetricMode('protein')}
               className={`rounded-lg px-2.5 py-1 transition ${
-                onlyEligible
-                  ? 'bg-emerald-700 text-white shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                activeMetricMode === 'protein'
+                  ? 'bg-sky-700 text-white shadow-xs'
+                  : hasAnyProteinData
+                    ? 'text-stone-600 hover:text-stone-900'
+                    : 'cursor-not-allowed text-stone-400'
               }`}
             >
-              Solo elegibles
+              €/100 g proteína
             </button>
           </div>
-        )}
+
+          {hasAnyIneligible && (
+            <div className="inline-flex rounded-xl bg-stone-100 p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setOnlyEligible(false)}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  !onlyEligible
+                    ? 'bg-white text-stone-900 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                Mostrar todos
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnlyEligible(true)}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  onlyEligible
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                Solo elegibles
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      {sections.length > 1 && (
+      {activeMetricMode === 'protein' ? (
+        <>
+          <div className="rounded-2xl border border-sky-200 bg-white p-4 shadow-xs sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="rounded-lg bg-sky-800 px-2.5 py-1 font-mono text-xs font-semibold text-white">
+                  €/100 g prot.
+                </span>
+                <span className="text-xs font-medium text-stone-600">
+                  {allProteinSection
+                    ? `${allProteinSection.eligibleCount} de ${allProteinSection.totalCount} elegibles con proteína`
+                    : '0 opciones elegibles con proteína'}
+                </span>
+              </div>
+              <div className="text-right text-xs text-stone-500">
+                {allProteinSection?.bestEligibleProteinPrice !== null &&
+                allProteinSection?.bestEligibleProteinPrice !== undefined ? (
+                  <span>
+                    Proteína más económica:{' '}
+                    <strong className="font-mono text-sky-900">
+                      {formatUnitPriceEs(
+                        allProteinSection.bestEligibleProteinPrice,
+                        allProteinSection.unitSuffix,
+                      )}
+                    </strong>
+                  </span>
+                ) : (
+                  <span className="font-medium text-amber-700">
+                    Ninguna opción elegible cumple las reglas activas
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {!allProteinSection || allProteinSection.bars.length === 0 ? (
+              <p className="py-6 text-center text-xs text-stone-500">
+                No hay sustitutos elegibles con datos de proteína. Pulsa
+                &ldquo;Mostrar todos&rdquo; para ver los motivos de filtrado.
+              </p>
+            ) : (
+              <ul role="list" className="mt-4 space-y-3.5">
+                {allProteinSection.bars.map((entry) => {
+                  const { item } = entry;
+                  const marketStyle = getMarketStyle(item.supermarket.slug);
+                  const isEligible = item.eligibility.isEligible;
+                  const barColorClass = entry.isBestEligible
+                    ? 'bg-sky-600'
+                    : isEligible
+                      ? marketStyle.bar
+                      : 'bg-stone-300';
+
+                  return (
+                    <li
+                      key={item.itemId}
+                      className={`rounded-xl border p-3 transition ${
+                        entry.isBestEligible
+                          ? 'border-sky-300 bg-sky-50/40'
+                          : isEligible
+                            ? 'border-stone-200/80 bg-stone-50/30'
+                            : 'border-dashed border-stone-300 bg-stone-50/60 opacity-80'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${marketStyle.badge}`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${marketStyle.dot}`}
+                              />
+                              {item.supermarket.name}
+                            </span>
+
+                            {entry.isBestEligible && (
+                              <span className="rounded-full bg-sky-700 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                                #1 Mejor €/100 g proteína
+                              </span>
+                            )}
+
+                            {item.nutrition?.nutriscoreGrade && (
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  NUTRISCORE_STYLES[
+                                    item.nutrition.nutriscoreGrade
+                                  ]
+                                }`}
+                              >
+                                Nutri-Score{' '}
+                                {item.nutrition.nutriscoreGrade.toUpperCase()}
+                              </span>
+                            )}
+
+                            {item.nutrition?.proteins100g !== null &&
+                              item.nutrition?.proteins100g !== undefined && (
+                                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-900">
+                                  {item.nutrition.proteins100g.toLocaleString(
+                                    'es-ES',
+                                    { maximumFractionDigits: 1 },
+                                  )}{' '}
+                                  g prot./100g
+                                </span>
+                              )}
+                          </div>
+
+                          <p className="mt-1 truncate text-sm font-semibold text-stone-900">
+                            {item.rawName}
+                          </p>
+
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                            <span className="font-mono">
+                              {item.formattedFormat}
+                            </span>
+                            {item.currentUnitPrice !== null && (
+                              <span className="font-mono">
+                                ·{' '}
+                                {formatUnitPriceEs(
+                                  item.currentUnitPrice,
+                                  formatUnitSuffix(item.unitType),
+                                )}
+                              </span>
+                            )}
+                            {item.currentPrice !== null && (
+                              <span>
+                                · Envase {formatEuroEs(item.currentPrice)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div
+                            className={`font-mono text-sm font-bold tabular-nums ${
+                              entry.isBestEligible
+                                ? 'text-sky-900'
+                                : 'text-stone-900'
+                            }`}
+                          >
+                            {formatUnitPriceEs(
+                              item.pricePer100gProtein,
+                              allProteinSection.unitSuffix,
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-[11px] font-medium">
+                            {entry.isBestEligible &&
+                            entry.savingsVsWorstPct > 0 ? (
+                              <span className="text-sky-800">
+                                -{entry.savingsVsWorstPct}% vs más caro
+                              </span>
+                            ) : entry.deltaVsBestPct > 0 ? (
+                              <span className="text-stone-500">
+                                +{entry.deltaVsBestPct}% vs mejor
+                              </span>
+                            ) : (
+                              <span className="text-stone-400">Referencia</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center gap-3">
+                        <div className="h-3 flex-1 overflow-hidden rounded-full bg-stone-200/80">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${barColorClass}`}
+                            style={{ width: `${entry.widthPct}%` }}
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <span className="w-10 text-right font-mono text-[11px] text-stone-500 tabular-nums">
+                          {entry.widthPct}%
+                        </span>
+                      </div>
+
+                      {!isEligible &&
+                        item.eligibility.ineligibleReasons.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {item.eligibility.ineligibleReasons.map(
+                              (reason) => (
+                                <span
+                                  key={reason}
+                                  className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900"
+                                >
+                                  {formatReasonLabel(reason, maxPackSize)}
+                                </span>
+                              ),
+                            )}
+                          </div>
+                        )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {itemsWithoutProtein.length > 0 && (
+            <div className="rounded-2xl border border-stone-200 bg-white p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                Sin coste por proteína calculable ({itemsWithoutProtein.length})
+              </h3>
+              <ul className="mt-2 divide-y divide-stone-100 text-xs">
+                {itemsWithoutProtein.map((item) => (
+                  <li
+                    key={item.itemId}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  >
+                    <span className="font-medium text-stone-700">
+                      {item.supermarket.name} · {item.rawName} (
+                      {item.formattedFormat})
+                    </span>
+                    <span className="text-stone-500">
+                      {item.unitType === 'ud'
+                        ? 'Formato por unidades (sin peso en g)'
+                        : 'Sin ficha de proteína en Open Food Facts'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {sections.length > 1 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900">
           Este grupo mezcla productos medidos en distintas unidades base (
           {sections.map((s) => s.unitSuffix).join(', ')}). Se muestran escalas
@@ -280,6 +585,42 @@ export default function SubstituteBarChart({
                                 Reduflación
                               </span>
                             )}
+
+                            {item.nutrition?.nutriscoreGrade && (
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  NUTRISCORE_STYLES[
+                                    item.nutrition.nutriscoreGrade
+                                  ]
+                                }`}
+                              >
+                                Nutri-Score{' '}
+                                {item.nutrition.nutriscoreGrade.toUpperCase()}
+                              </span>
+                            )}
+
+                            {item.nutrition?.proteins100g !== null &&
+                              item.nutrition?.proteins100g !== undefined &&
+                              item.nutrition.proteins100g > 0 && (
+                                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-900 ring-1 ring-sky-600/20">
+                                  {item.nutrition.proteins100g.toLocaleString(
+                                    'es-ES',
+                                    { maximumFractionDigits: 1 },
+                                  )}{' '}
+                                  g prot./100g
+                                </span>
+                              )}
+
+                            {item.nutrition?.dietLabels
+                              .slice(0, 2)
+                              .map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800"
+                                >
+                                  {formatDietLabelEs(tag)}
+                                </span>
+                              ))}
                           </div>
 
                           <p className="mt-1 truncate text-sm font-semibold text-stone-900">
@@ -295,6 +636,15 @@ export default function SubstituteBarChart({
                                 · Envase {formatEuroEs(item.currentPrice)}
                               </span>
                             )}
+                            {item.nutrition &&
+                              item.nutrition.allergens.length > 0 && (
+                                <span className="text-amber-800">
+                                  · Alérgenos:{' '}
+                                  {item.nutrition.allergens
+                                    .map(formatAllergenLabelEs)
+                                    .join(', ')}
+                                </span>
+                              )}
                             {item.notes && (
                               <span className="italic text-stone-500">
                                 · &ldquo;{item.notes}&rdquo;
@@ -396,6 +746,8 @@ export default function SubstituteBarChart({
             ))}
           </ul>
         </div>
+      )}
+        </>
       )}
     </section>
   );

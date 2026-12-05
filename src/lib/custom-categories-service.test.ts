@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TypedSupabaseClient } from '@/lib/supabase';
 import {
   computeSubstituteBarSections,
+  computeSubstituteProteinSection,
   createCustomCategory,
   CustomCategoryServiceError,
   deleteCustomCategory,
@@ -700,5 +701,142 @@ describe('Route Handlers protegidos (/api/groups, /api/exclusions, /api/watchlis
 
     process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+  });
+});
+
+describe('computeSubstituteProteinSection (€/100 g de proteína)', () => {
+  it('unifica sustitutos en kg y L ordenados por €/100 g de proteína y separa ítems sin proteína', () => {
+    const pastaItem = makeEnrichedItem({
+      itemId: 'i-pasta',
+      productId: PROD_A,
+      rawName: 'Pasta Garofalo 500 g',
+      currentPrice: 1.75,
+      currentUnitPrice: 3.5, // 14 g prot -> 2.50 €/100g prot
+      unitType: 'kg',
+      nutrition: {
+        ean: '8000139910289',
+        origin: 'direct',
+        nutriscoreGrade: 'a',
+        novaGroup: 1,
+        allergens: ['en:gluten'],
+        dietLabels: ['en:vegan'],
+        energyKcal100g: 351,
+        proteins100g: 14,
+        sugars100g: 3,
+        salt100g: 0,
+        ingredientsText: 'Sémola de trigo',
+        hasAllergenEvidence: true,
+      },
+    });
+
+    const milkItem = makeEnrichedItem({
+      itemId: 'i-leche',
+      productId: PROD_B,
+      rawName: 'Leche Entera 1 L',
+      currentPrice: 0.93,
+      currentUnitPrice: 0.93, // 3.1 g prot -> 3.00 €/100g prot
+      unitType: 'l',
+      nutrition: {
+        ean: '8414807514202',
+        origin: 'canonical',
+        nutriscoreGrade: 'c',
+        novaGroup: 1,
+        allergens: ['en:milk'],
+        dietLabels: ['en:vegetarian'],
+        energyKcal100g: 63,
+        proteins100g: 3.1,
+        sugars100g: 4.6,
+        salt100g: 0.13,
+        ingredientsText: 'Leche entera',
+        hasAllergenEvidence: true,
+      },
+    });
+
+    const tunaExcluded = makeEnrichedItem({
+      itemId: 'i-atun-excl',
+      productId: PROD_C,
+      rawName: 'Atún descartado',
+      currentPrice: 1.0,
+      currentUnitPrice: 5.0, // 25 g prot -> 2.00 €/100g prot (pero descartado)
+      unitType: 'kg',
+      nutrition: {
+        ean: '8410967002214',
+        origin: 'direct',
+        nutriscoreGrade: 'a',
+        novaGroup: 3,
+        allergens: ['en:fish'],
+        dietLabels: [],
+        energyKcal100g: 99,
+        proteins100g: 25,
+        sugars100g: 0,
+        salt100g: 0.9,
+        ingredientsText: 'Atún',
+        hasAllergenEvidence: true,
+      },
+      eligibility: evaluateSubstituteEligibility({
+        isExcluded: true,
+        maxPackSize: null,
+        netQuantity: 0.2,
+        qualityTier: 2,
+        maxAcceptableUnitPrice: null,
+        currentPrice: 1.0,
+        currentUnitPrice: 5.0,
+        isRecentDrop: false,
+        is30dLow: false,
+      }),
+    });
+
+    const eggsUnits = makeEnrichedItem({
+      itemId: 'i-huevos',
+      productId: PROD_D,
+      rawName: 'Huevos 12 ud',
+      currentPrice: 2.4,
+      currentUnitPrice: 0.2,
+      unitType: 'ud',
+      nutrition: {
+        ean: '8400000000001',
+        origin: 'direct',
+        nutriscoreGrade: 'a',
+        novaGroup: 1,
+        allergens: ['en:eggs'],
+        dietLabels: [],
+        energyKcal100g: 155,
+        proteins100g: 13,
+        sugars100g: 1,
+        salt100g: 0.3,
+        ingredientsText: 'Huevos',
+        hasAllergenEvidence: true,
+      },
+    });
+
+    const allResult = computeSubstituteProteinSection([
+      milkItem,
+      pastaItem,
+      tunaExcluded,
+      eggsUnits,
+    ]);
+
+    expect(allResult.itemsWithoutProtein.map((i) => i.itemId)).toEqual([
+      'i-huevos',
+    ]);
+    expect(allResult.proteinSection).not.toBeNull();
+    expect(allResult.proteinSection?.bars.map((b) => b.item.itemId)).toEqual([
+      'i-atun-excl',
+      'i-pasta',
+      'i-leche',
+    ]);
+    expect(allResult.proteinSection?.bestEligibleItemId).toBe('i-pasta');
+    expect(allResult.proteinSection?.bestEligibleProteinPrice).toBe(2.5);
+    expect(allResult.proteinSection?.eligibleCount).toBe(2);
+
+    const onlyEligible = computeSubstituteProteinSection(
+      [milkItem, pastaItem, tunaExcluded, eggsUnits],
+      { includeIneligible: false },
+    );
+    expect(onlyEligible.proteinSection?.bars.map((b) => b.item.itemId)).toEqual(
+      ['i-pasta', 'i-leche'],
+    );
+    expect(onlyEligible.proteinSection?.bars[0]?.isBestEligible).toBe(true);
+    expect(onlyEligible.proteinSection?.bars[0]?.savingsVsWorstPct).toBe(16.7);
   });
 });

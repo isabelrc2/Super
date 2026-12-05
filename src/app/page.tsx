@@ -17,6 +17,10 @@ export const dynamic = 'force-dynamic';
 type PageSearchParams = Promise<{
   q?: string | string[];
   cp?: string | string[];
+  diet?: string | string[];
+  excludeAllergens?: string | string[];
+  nutriscore?: string | string[];
+  maxNutriscore?: string | string[];
 }>;
 
 const DEFAULT_INITIAL_QUERY = 'aceite oliva';
@@ -39,6 +43,10 @@ export default async function HomePage({
   const query = hasExplicitQuery
     ? (pickFirst(resolved.q) ?? '').trim()
     : DEFAULT_INITIAL_QUERY;
+  const initialDiet = resolved.diet;
+  const initialExcludeAllergens = resolved.excludeAllergens;
+  const initialMaxNutriscore =
+    pickFirst(resolved.maxNutriscore) ?? pickFirst(resolved.nutriscore) ?? null;
 
   const supabaseConfigured = isSupabaseConfigured();
   const user = await getOptionalUser();
@@ -104,7 +112,13 @@ export default async function HomePage({
 
   if (supabaseConfigured) {
     try {
-      initialData = await executeProductSearch({ query, postalCode });
+      initialData = await executeProductSearch({
+        query,
+        postalCode,
+        diet: initialDiet,
+        excludeAllergens: initialExcludeAllergens,
+        maxNutriscore: initialMaxNutriscore,
+      });
     } catch (error: unknown) {
       initialError =
         error instanceof Error

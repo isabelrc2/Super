@@ -2,16 +2,25 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import SubstituteBarChart from '@/components/SubstituteBarChart';
 import {
   CATEGORY_COLOR_PRESETS,
+  computeSubstituteBarSections,
   DEFAULT_CATEGORY_COLOR,
   formatUnitSuffix,
   QUALITY_TIER_META,
   type CustomCategoryDetail,
   type EnrichedCategoryItem,
 } from '@/lib/custom-categories-service';
+import {
+  ALLERGEN_EXCLUSION_OPTIONS,
+  DIET_FILTER_OPTIONS,
+  formatAllergenLabelEs,
+  hasActiveNutritionFilters,
+  matchesNutritionFilters,
+  resolveNutritionFilters,
+} from '@/lib/nutrition-service';
 import type { SearchProductItem, SearchResponse } from '@/lib/search-service';
 import type { QualityTier } from '@/lib/supabase';
 
@@ -112,10 +121,31 @@ function ItemRuleRow({
                 Descartado
               </span>
             )}
+            {item.nutrition?.nutriscoreGrade && (
+              <span className="rounded bg-stone-900 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                NS {item.nutrition.nutriscoreGrade.toUpperCase()}
+              </span>
+            )}
+            {item.nutrition?.proteins100g !== null &&
+              item.nutrition?.proteins100g !== undefined &&
+              item.nutrition.proteins100g > 0 && (
+                <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900">
+                  {item.nutrition.proteins100g.toLocaleString('es-ES', {
+                    maximumFractionDigits: 1,
+                  })}{' '}
+                  g prot./100g
+                </span>
+              )}
           </div>
           <p className="mt-1 text-sm font-semibold text-stone-900">
             {item.rawName}
           </p>
+          {item.nutrition && item.nutrition.allergens.length > 0 && (
+            <p className="mt-0.5 text-[11px] text-amber-800">
+              Alérgenos:{' '}
+              {item.nutrition.allergens.map(formatAllergenLabelEs).join(', ')}
+            </p>
+          )}
         </div>
 
         <div className="text-right font-mono text-xs tabular-nums">
@@ -263,9 +293,45 @@ export default function GroupDetailView({ initialDetail }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selectedDiets, setSelectedDiets] = useState<string[]>([]);
+  const [excludedAllergens, setExcludedAllergens] = useState<string[]>([]);
 
   const categoryId = detail.category.id;
   const existingProductIds = new Set(detail.items.map((i) => i.productId));
+
+  const groupNutritionFilters = useMemo(
+    () =>
+      resolveNutritionFilters({
+        diet: selectedDiets,
+        excludeAllergens: excludedAllergens,
+      }),
+    [selectedDiets, excludedAllergens],
+  );
+  const hasGroupNutritionFilters = hasActiveNutritionFilters(
+    groupNutritionFilters,
+  );
+  const hasAnyItemNutrition = detail.items.some((item) =>
+    Boolean(item.nutrition),
+  );
+
+  const chartData = useMemo(() => {
+    if (!hasGroupNutritionFilters) {
+      return {
+        sections: detail.barSections,
+        unpricedItems: detail.unpricedItems,
+      };
+    }
+    const filtered = detail.items.filter((item) =>
+      matchesNutritionFilters(item.nutrition, groupNutritionFilters),
+    );
+    return computeSubstituteBarSections(filtered, { includeIneligible: true });
+  }, [
+    detail.barSections,
+    detail.items,
+    detail.unpricedItems,
+    groupNutritionFilters,
+    hasGroupNutritionFilters,
+  ]);
 
   async function reloadDetail(targetCp = postalCode) {
     const res = await fetch(
@@ -731,11 +797,86 @@ export default function GroupDetailView({ initialDetail }: Props) {
         </div>
       )}
 
+      {/* Filtros dietéticos y de alérgenos sobre sustitutos del grupo */}
+      {hasAnyItemNutrition && (
+        <section
+          aria-label="Filtros dietéticos del grupo"
+          className="mt-5 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+              Filtros dietéticos y alérgenos en este grupo
+            </span>
+            {hasGroupNutritionFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDiets([]);
+                  setExcludedAllergens([]);
+                }}
+                className="text-[11px] font-semibold text-rose-700 hover:underline"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {DIET_FILTER_OPTIONS.slice(0, 5).map((opt) => {
+              const active = selectedDiets.includes(opt.tag);
+              return (
+                <button
+                  key={opt.tag}
+                  type="button"
+                  onClick={() =>
+                    setSelectedDiets((prev) =>
+                      prev.includes(opt.tag)
+                        ? prev.filter((t) => t !== opt.tag)
+                        : [...prev, opt.tag],
+                    )
+                  }
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                    active
+                      ? 'bg-emerald-700 text-white'
+                      : 'border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                  }`}
+                >
+                  {active ? `✓ ${opt.shortLabel}` : opt.shortLabel}
+                </button>
+              );
+            })}
+            <span className="mx-1 text-stone-300">|</span>
+            {ALLERGEN_EXCLUSION_OPTIONS.slice(0, 4).map((opt) => {
+              const active = excludedAllergens.includes(opt.tag);
+              return (
+                <button
+                  key={opt.tag}
+                  type="button"
+                  onClick={() =>
+                    setExcludedAllergens((prev) =>
+                      prev.includes(opt.tag)
+                        ? prev.filter((t) => t !== opt.tag)
+                        : [...prev, opt.tag],
+                    )
+                  }
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                    active
+                      ? 'bg-rose-700 text-white'
+                      : 'border border-stone-200 bg-stone-50 text-stone-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-800'
+                  }`}
+                >
+                  {active ? `Sin ${opt.shortLabel}` : `Sin ${opt.shortLabel}`}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Comparativa visual proporcional */}
       <div className="mt-6">
         <SubstituteBarChart
-          sections={detail.barSections}
-          unpricedItems={detail.unpricedItems}
+          sections={chartData.sections}
+          unpricedItems={chartData.unpricedItems}
           maxPackSize={
             detail.category.max_pack_size !== null
               ? Number(detail.category.max_pack_size)

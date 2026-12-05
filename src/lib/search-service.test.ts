@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { GET as healthGet } from '@/app/api/health/route';
 import { GET as searchGet } from '@/app/api/search/route';
+import type { ProductNutritionSummary } from '@/lib/nutrition-service';
 import {
   buildSearchTokens,
+  executeProductSearch,
   formatNetQuantity,
   groupSearchItemsByCanonical,
   isEanQuery,
@@ -15,6 +17,7 @@ import {
   type CanonicalMeta,
   type SearchProductItem,
 } from '@/lib/search-service';
+import type { TypedSupabaseClient } from '@/lib/supabase';
 
 describe('formatNetQuantity', () => {
   it('formatea pesos < 1 kg en gramos y >= 1 kg en kilogramos', () => {
@@ -400,5 +403,309 @@ describe('resolveFreshnessFromSyncRuns y GET /api/health (Sprint 11)', () => {
     );
     expect(response.status).toBe(400);
     expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('filtros nutricionales, alérgenos y €/100 g proteína en search-service', () => {
+  it('propaga nutrition y bestPricePer100gProtein al agrupar ofertas canónicas', () => {
+    const pastaNutrition: ProductNutritionSummary = {
+      ean: '8000139910289',
+      origin: 'direct',
+      nutriscoreGrade: 'a',
+      novaGroup: 1,
+      allergens: ['en:gluten'],
+      dietLabels: ['en:vegan', 'en:vegetarian'],
+      energyKcal100g: 351,
+      proteins100g: 14,
+      sugars_100g: undefined as never,
+      sugars100g: 3,
+      salt100g: 0,
+      ingredientsText: 'Sémola de trigo duro.',
+      hasAllergenEvidence: true,
+    } as ProductNutritionSummary;
+
+    const groups = groupSearchItemsByCanonical([
+      {
+        id: 'p-consum',
+        externalSku: 'c1',
+        eanBarcode: '8000139910289',
+        canonicalProductId: 'canon-pasta',
+        rawName: 'Pasta Garofalo 500 g',
+        categoryName: 'Pasta',
+        imageUrl: null,
+        productUrl: null,
+        netQuantity: 0.5,
+        unitType: 'kg',
+        formattedFormat: '500 g',
+        price: 1.75,
+        unitPrice: 3.5,
+        recordedAt: '2026-12-05T10:00:00Z',
+        sourceUpdatedAt: '2026-12-05T10:00:00Z',
+        effectiveUpdatedAt: '2026-12-05T10:00:00Z',
+        isStale: false,
+        nutrition: pastaNutrition,
+        pricePer100gProtein: 2.5,
+        supermarket: {
+          slug: 'consum',
+          name: 'Consum',
+          dataSource: 'direct_internal_api',
+        },
+      },
+      {
+        id: 'p-mercadona',
+        externalSku: 'm1',
+        eanBarcode: null,
+        canonicalProductId: 'canon-pasta',
+        rawName: 'Pasta Hacendado 500 g',
+        categoryName: 'Pasta',
+        imageUrl: null,
+        productUrl: null,
+        netQuantity: 0.5,
+        unitType: 'kg',
+        formattedFormat: '500 g',
+        price: 1.4,
+        unitPrice: 2.8,
+        recordedAt: '2026-12-05T10:00:00Z',
+        sourceUpdatedAt: '2026-12-05T10:00:00Z',
+        effectiveUpdatedAt: '2026-12-05T10:00:00Z',
+        isStale: false,
+        nutrition: { ...pastaNutrition, origin: 'canonical' },
+        pricePer100gProtein: 2,
+        supermarket: {
+          slug: 'mercadona',
+          name: 'Mercadona',
+          dataSource: 'direct_internal_api',
+        },
+      },
+    ]);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.nutrition?.nutriscoreGrade).toBe('a');
+    expect(groups[0]?.bestPricePer100gProtein).toBe(2);
+  });
+
+  it('filtra por dieta, exclusión de alérgenos y hereda EAN canónico en executeProductSearch sin red', async () => {
+    const markets = [
+      { id: 'm-merc', slug: 'mercadona', name: 'Mercadona', data_source: 'direct_internal_api' },
+      { id: 'm-cons', slug: 'consum', name: 'Consum', data_source: 'direct_internal_api' },
+    ];
+    const zones = [
+      { id: 'z-merc', supermarket_id: 'm-merc', postal_code: '28010', external_store_id: 'mad1' },
+      { id: 'z-cons', supermarket_id: 'm-cons', postal_code: '28010', external_store_id: '1' },
+    ];
+    const products = [
+      {
+        id: 'prod-pasta-cons',
+        supermarket_id: 'm-cons',
+        external_sku: 'c-pasta',
+        ean_barcode: '8000139910289',
+        brand: 'GAROFALO',
+        canonical_product_id: 'canon-pasta',
+        raw_name: 'Tagliatelle 500 g',
+        category_name: 'Pasta',
+        image_url: null,
+        product_url: null,
+        net_quantity: 0.5,
+        unit_type: 'kg',
+      },
+      {
+        id: 'prod-pasta-merc',
+        supermarket_id: 'm-merc',
+        external_sku: 'm-pasta',
+        ean_barcode: null,
+        brand: 'Hacendado',
+        canonical_product_id: 'canon-pasta',
+        raw_name: 'Tagliatelle Hacendado 500 g',
+        category_name: 'Pasta',
+        image_url: null,
+        product_url: null,
+        net_quantity: 0.5,
+        unit_type: 'kg',
+      },
+      {
+        id: 'prod-leche-cons',
+        supermarket_id: 'm-cons',
+        external_sku: 'c-leche',
+        ean_barcode: '8414807514202',
+        brand: 'CONSUM',
+        canonical_product_id: 'canon-leche',
+        raw_name: 'Leche entera 1 L',
+        category_name: 'Lácteos',
+        image_url: null,
+        product_url: null,
+        net_quantity: 1,
+        unit_type: 'l',
+      },
+      {
+        id: 'prod-sin-nut',
+        supermarket_id: 'm-merc',
+        external_sku: 'm-unk',
+        ean_barcode: null,
+        brand: 'Hacendado',
+        canonical_product_id: null,
+        raw_name: 'Producto sin ficha nutricional',
+        category_name: 'Otros',
+        image_url: null,
+        product_url: null,
+        net_quantity: 1,
+        unit_type: 'kg',
+      },
+    ];
+    const prices = [
+      {
+        id: 'pr1',
+        supermarket_product_id: 'prod-pasta-cons',
+        store_zone_id: 'z-cons',
+        price: 1.75,
+        unit_price: 3.5,
+        valid_until: null,
+        source_updated_at: '2026-12-05T03:00:00Z',
+        recorded_at: '2026-12-05T03:00:00Z',
+      },
+      {
+        id: 'pr2',
+        supermarket_product_id: 'prod-pasta-merc',
+        store_zone_id: 'z-merc',
+        price: 1.4,
+        unit_price: 2.8,
+        valid_until: null,
+        source_updated_at: '2026-12-05T03:00:00Z',
+        recorded_at: '2026-12-05T03:00:00Z',
+      },
+      {
+        id: 'pr3',
+        supermarket_product_id: 'prod-leche-cons',
+        store_zone_id: 'z-cons',
+        price: 0.93,
+        unit_price: 0.93,
+        valid_until: null,
+        source_updated_at: '2026-12-05T03:00:00Z',
+        recorded_at: '2026-12-05T03:00:00Z',
+      },
+      {
+        id: 'pr4',
+        supermarket_product_id: 'prod-sin-nut',
+        store_zone_id: 'z-merc',
+        price: 1.0,
+        unit_price: 1.0,
+        valid_until: null,
+        source_updated_at: '2026-12-05T03:00:00Z',
+        recorded_at: '2026-12-05T03:00:00Z',
+      },
+    ];
+    const nutritionRows = [
+      {
+        ean: '8000139910289',
+        nutriscore_grade: 'a',
+        nova_group: 1,
+        allergens: ['en:gluten'],
+        diet_labels: ['en:vegan', 'en:vegetarian'],
+        energy_kcal_100g: 351,
+        proteins_100g: 14,
+        sugars_100g: 3,
+        salt_100g: 0,
+        ingredients_text: 'Sémola de trigo duro.',
+        fetched_at: '2026-12-05T04:00:00Z',
+      },
+      {
+        ean: '8414807514202',
+        nutriscore_grade: 'c',
+        nova_group: 1,
+        allergens: ['en:milk'],
+        diet_labels: ['en:vegetarian'],
+        energy_kcal_100g: 63,
+        proteins_100g: 3.1,
+        sugars_100g: 4.6,
+        salt_100g: 0.13,
+        ingredients_text: 'Leche entera de vaca.',
+        fetched_at: '2026-12-05T04:00:00Z',
+      },
+    ];
+
+    const createQueryBuilder = (table: string, selectCols?: string, opts?: { count?: string; head?: boolean }) => {
+      const filters: Array<(row: Record<string, unknown>) => boolean> = [];
+      const builder = {
+        eq(col: string, val: unknown) {
+          filters.push((r) => r[col] === val);
+          return builder;
+        },
+        in(col: string, vals: unknown[]) {
+          filters.push((r) => vals.includes(r[col]));
+          return builder;
+        },
+        ilike() {
+          return builder;
+        },
+        or() {
+          return builder;
+        },
+        order() {
+          return builder;
+        },
+        limit() {
+          return builder;
+        },
+        maybeSingle: async () => ({ data: null, error: null }),
+        then(resolve: (value: unknown) => void) {
+          let source: Array<Record<string, unknown>> = [];
+          if (table === 'supermarkets') source = markets;
+          else if (table === 'store_zones') source = zones;
+          else if (table === 'sync_runs') source = [];
+          else if (table === 'supermarket_products') source = products;
+          else if (table === 'canonical_products') {
+            source = [
+              { id: 'canon-pasta', canonical_key: 'pasta', canonical_name: 'Tagliatelle', brand: 'GAROFALO', category: 'Pasta', base_unit: 'kg', ean: '8000139910289' },
+              { id: 'canon-leche', canonical_key: 'leche', canonical_name: 'Leche entera', brand: null, category: 'Lácteos', base_unit: 'l', ean: '8414807514202' },
+            ];
+          } else if (table === 'price_records') source = prices;
+          else if (table === 'product_nutrition') source = nutritionRows;
+
+          const filtered = source.filter((row) => filters.every((fn) => fn(row)));
+          if (opts?.head) {
+            resolve({ count: filtered.length, error: null });
+          } else {
+            resolve({ data: filtered, error: null });
+          }
+        },
+      };
+      void selectCols;
+      return builder;
+    };
+
+    const mockSupabase = {
+      from: (table: string) => ({
+        select: (cols?: string, opts?: { count?: string; head?: boolean }) =>
+          createQueryBuilder(table, cols, opts),
+      }),
+    } as unknown as TypedSupabaseClient;
+
+    // 1. Filtro Vegano: mantiene pasta Consum + pasta Mercadona (herencia canónica), descarta leche y sin-nutrición
+    const veganRes = await executeProductSearch(
+      { query: 'pasta', postalCode: '28010', diet: 'vegan' },
+      { supabase: mockSupabase, now: new Date('2026-12-05T12:00:00Z') },
+    );
+    expect(veganRes.results.map((r) => r.id)).toEqual([
+      'prod-pasta-merc',
+      'prod-pasta-cons',
+    ]);
+    expect(veganRes.results[0]?.nutrition?.origin).toBe('canonical');
+    expect(veganRes.results[0]?.pricePer100gProtein).toBe(2);
+
+    // 2. Excluir gluten: descarta ambas pastas y el producto sin ficha, deja solo leche (con ficha verificada sin gluten)
+    const glutenFreeRes = await executeProductSearch(
+      { query: 'alimento', postalCode: '28010', excludeAllergens: 'gluten' },
+      { supabase: mockSupabase, now: new Date('2026-12-05T12:00:00Z') },
+    );
+    expect(glutenFreeRes.results.map((r) => r.id)).toEqual(['prod-leche-cons']);
+    expect(glutenFreeRes.results[0]?.pricePer100gProtein).toBe(3);
+  });
+
+  it('GET /api/search sigue validando CP inválido cuando se pasan parámetros dietéticos', async () => {
+    const response = await searchGet(
+      new Request(
+        'http://localhost:3000/api/search?q=leche&cp=99&diet=vegan&excludeAllergens=gluten',
+      ),
+    );
+    expect(response.status).toBe(400);
   });
 });

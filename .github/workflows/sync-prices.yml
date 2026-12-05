@@ -93,6 +93,16 @@ jobs:
         id: trends
         run: npm run sync:trends
 
+      - name: Enrich nutrition from Open Food Facts
+        id: nutrition
+        continue-on-error: true
+        run: |
+          if [ -n "$LIMIT_CATEGORIES" ]; then
+            npm run sync:nutrition -- --limit=100
+          else
+            npm run sync:nutrition
+          fi
+
       - name: Audit normalizer & publish summary
         if: always()
         run: |
@@ -107,7 +117,12 @@ jobs:
             echo "| Consum | \`${{ steps.consum.outcome }}\` |"
             echo "| Emparejamiento (\`sync:match\`) | \`${{ steps.match.outcome }}\` |"
             echo "| Refresco de tendencias (\`sync:trends\`) | \`${{ steps.trends.outcome }}\` |"
+            echo "| Nutrición Open Food Facts (\`sync:nutrition\`) | \`${{ steps.nutrition.outcome }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${{ steps.nutrition.outcome }}" != "success" ]; then
+            echo "::warning::Enriquecimiento nutricional Open Food Facts finalizó con estado ${{ steps.nutrition.outcome }}."
+          fi
 
           if [ "${{ steps.mercadona.outcome }}" != "success" ]; then
             echo "::warning::Mercadona finalizó con estado ${{ steps.mercadona.outcome }}."

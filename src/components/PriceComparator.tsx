@@ -8,6 +8,13 @@ import {
   type UserComparatorContext,
   type UserComparatorGroupRef,
 } from '@/lib/custom-categories-service';
+import {
+  ALLERGEN_EXCLUSION_OPTIONS,
+  DIET_FILTER_OPTIONS,
+  formatAllergenLabelEs,
+  formatDietLabelEs,
+  type NutriscoreGrade,
+} from '@/lib/nutrition-service';
 import type {
   FreshnessItem,
   SearchCanonicalGroup,
@@ -109,6 +116,22 @@ function formatUnitPriceEs(value: number, unitType: string | null): string {
   return `${num} ${formatUnitSuffix(unitType)}`;
 }
 
+function formatProteinPriceEs(value: number): string {
+  const num = new Intl.NumberFormat('es-ES', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+  return `${num} €/100 g prot.`;
+}
+
+const NUTRISCORE_BADGE_STYLES: Record<NutriscoreGrade, string> = {
+  a: 'bg-emerald-700 text-white',
+  b: 'bg-lime-600 text-white',
+  c: 'bg-amber-400 text-stone-950',
+  d: 'bg-orange-500 text-white',
+  e: 'bg-rose-600 text-white',
+};
+
 function formatDateTimeEs(iso: string | null): string {
   if (!iso) {
     return 'Sin registros';
@@ -192,6 +215,24 @@ export default function PriceComparator({
   const [error, setError] = useState<string | null>(initialError);
   const [onlyMultiStore, setOnlyMultiStore] = useState(false);
 
+  // Filtros dietéticos, alérgenos y Nutri-Score (Open Food Facts en product_nutrition)
+  const [selectedDiets, setSelectedDiets] = useState<string[]>(
+    initialData.activeFilters?.dietLabels ?? [],
+  );
+  const [excludedAllergens, setExcludedAllergens] = useState<string[]>(
+    initialData.activeFilters?.excludeAllergens ?? [],
+  );
+  const [maxNutriscore, setMaxNutriscore] = useState<string>(
+    initialData.activeFilters?.maxNutriscore ?? '',
+  );
+  const [showNutritionFilters, setShowNutritionFilters] = useState<boolean>(
+    Boolean(
+      (initialData.activeFilters?.dietLabels.length ?? 0) > 0 ||
+        (initialData.activeFilters?.excludeAllergens.length ?? 0) > 0 ||
+        initialData.activeFilters?.maxNutriscore,
+    ),
+  );
+
   // Estado personal (autenticación progresiva)
   const [userGroups, setUserGroups] = useState<UserComparatorGroupRef[]>(
     initialUserContext?.groups ?? [],
@@ -242,6 +283,15 @@ export default function PriceComparator({
           q: query.trim(),
           cp: postalCode.trim(),
         });
+        if (selectedDiets.length > 0) {
+          params.set('diet', selectedDiets.join(','));
+        }
+        if (excludedAllergens.length > 0) {
+          params.set('excludeAllergens', excludedAllergens.join(','));
+        }
+        if (maxNutriscore) {
+          params.set('maxNutriscore', maxNutriscore);
+        }
         const response = await fetch(`/api/search?${params.toString()}`, {
           cache: 'no-store',
           signal: controller.signal,
@@ -271,7 +321,36 @@ export default function PriceComparator({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, postalCode, cpValid, supabaseConfigured]);
+  }, [
+    query,
+    postalCode,
+    selectedDiets,
+    excludedAllergens,
+    maxNutriscore,
+    cpValid,
+    supabaseConfigured,
+  ]);
+
+  const activeNutritionFilterCount =
+    selectedDiets.length + excludedAllergens.length + (maxNutriscore ? 1 : 0);
+
+  function toggleDietFilter(tag: string) {
+    setSelectedDiets((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  }
+
+  function toggleAllergenExclusion(tag: string) {
+    setExcludedAllergens((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  }
+
+  function clearNutritionFilters() {
+    setSelectedDiets([]);
+    setExcludedAllergens([]);
+    setMaxNutriscore('');
+  }
 
   const selectedGroupFilter = selectedGroupFilterId
     ? userGroups.find((g) => g.id === selectedGroupFilterId) ?? null
@@ -778,7 +857,112 @@ export default function PriceComparator({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setShowNutritionFilters((prev) => !prev)}
+            className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+              activeNutritionFilterCount > 0 || showNutritionFilters
+                ? 'bg-emerald-700 text-white'
+                : 'border border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+            }`}
+          >
+            Dieta y alérgenos
+            {activeNutritionFilterCount > 0 && (
+              <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[10px]">
+                {activeNutritionFilterCount}
+              </span>
+            )}
+          </button>
         </div>
+
+        {/* Barra de filtros dietéticos, exclusión de alérgenos y Nutri-Score */}
+        {(showNutritionFilters || activeNutritionFilterCount > 0) && (
+          <div className="mt-3.5 space-y-2.5 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                Filtros nutricionales (Open Food Facts)
+              </span>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-600">
+                  Nutri-Score:
+                  <select
+                    aria-label="Filtrar por Nutri-Score máximo"
+                    value={maxNutriscore}
+                    onChange={(e) => setMaxNutriscore(e.target.value)}
+                    className="rounded-lg border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-800 outline-none focus:border-stone-900"
+                  >
+                    <option value="">Todos</option>
+                    <option value="a">Solo A</option>
+                    <option value="b">A o B</option>
+                    <option value="c">A, B o C</option>
+                  </select>
+                </label>
+                {activeNutritionFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearNutritionFilters}
+                    className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] font-medium text-stone-500">
+                Dieta:
+              </span>
+              {DIET_FILTER_OPTIONS.map((option) => {
+                const active = selectedDiets.includes(option.tag);
+                return (
+                  <button
+                    key={option.tag}
+                    type="button"
+                    onClick={() => toggleDietFilter(option.tag)}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                      active
+                        ? 'bg-emerald-700 text-white'
+                        : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    {active ? `✓ ${option.shortLabel}` : option.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] font-medium text-stone-500">
+                Excluir alérgeno:
+              </span>
+              {ALLERGEN_EXCLUSION_OPTIONS.map((option) => {
+                const active = excludedAllergens.includes(option.tag);
+                return (
+                  <button
+                    key={option.tag}
+                    type="button"
+                    onClick={() => toggleAllergenExclusion(option.tag)}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                      active
+                        ? 'bg-rose-700 text-white'
+                        : 'border border-stone-200 bg-white text-stone-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-800'
+                    }`}
+                  >
+                    {active ? `Sin ${option.shortLabel}` : option.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeNutritionFilterCount > 0 && (
+              <p className="text-[11px] text-stone-500">
+                Mostrando solo productos con ficha nutricional verificada en
+                Open Food Facts (enlace directo por EAN o herencia canónica).
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Avisos, filtro multi-supermercado y resumen de resultados */}
@@ -976,7 +1160,62 @@ export default function PriceComparator({
                             EAN {group.ean}
                           </span>
                         )}
+                        {group.nutrition?.nutriscoreGrade && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                              NUTRISCORE_BADGE_STYLES[
+                                group.nutrition.nutriscoreGrade
+                              ]
+                            }`}
+                          >
+                            Nutri-Score{' '}
+                            {group.nutrition.nutriscoreGrade.toUpperCase()}
+                          </span>
+                        )}
+                        {group.nutrition?.novaGroup && (
+                          <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700">
+                            NOVA {group.nutrition.novaGroup}
+                          </span>
+                        )}
+                        {group.nutrition?.proteins100g !== null &&
+                          group.nutrition?.proteins100g !== undefined &&
+                          group.nutrition.proteins100g > 0 && (
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900 ring-1 ring-sky-600/20">
+                              {group.nutrition.proteins100g.toLocaleString(
+                                'es-ES',
+                                { maximumFractionDigits: 1 },
+                              )}{' '}
+                              g prot./100g
+                              {group.bestPricePer100gProtein !== null &&
+                              group.bestPricePer100gProtein !== undefined
+                                ? ` · desde ${formatProteinPriceEs(group.bestPricePer100gProtein)}`
+                                : ''}
+                            </span>
+                          )}
                       </div>
+
+                      {group.nutrition &&
+                        (group.nutrition.dietLabels.length > 0 ||
+                          group.nutrition.allergens.length > 0) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {group.nutrition.dietLabels.slice(0, 4).map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-600/15"
+                              >
+                                {formatDietLabelEs(tag)}
+                              </span>
+                            ))}
+                            {group.nutrition.allergens.length > 0 && (
+                              <span className="text-[10px] font-medium text-amber-800">
+                                Alérgenos:{' '}
+                                {group.nutrition.allergens
+                                  .map(formatAllergenLabelEs)
+                                  .join(', ')}
+                              </span>
+                            )}
+                          </div>
+                        )}
                     </div>
                   </div>
 
@@ -1100,15 +1339,25 @@ export default function PriceComparator({
 
                           <div className="sm:text-right">
                             {item.unitPrice !== null ? (
-                              <span
-                                className={`font-mono text-sm font-bold tabular-nums ${
-                                  isBestOffer
-                                    ? 'text-emerald-800'
-                                    : 'text-stone-950'
-                                }`}
-                              >
-                                {formatUnitPriceEs(item.unitPrice, item.unitType)}
-                              </span>
+                              <div>
+                                <span
+                                  className={`font-mono text-sm font-bold tabular-nums ${
+                                    isBestOffer
+                                      ? 'text-emerald-800'
+                                      : 'text-stone-950'
+                                  }`}
+                                >
+                                  {formatUnitPriceEs(item.unitPrice, item.unitType)}
+                                </span>
+                                {item.pricePer100gProtein !== null &&
+                                  item.pricePer100gProtein !== undefined && (
+                                    <div className="font-mono text-[10px] font-medium text-sky-800 tabular-nums">
+                                      {formatProteinPriceEs(
+                                        item.pricePer100gProtein,
+                                      )}
+                                    </div>
+                                  )}
+                              </div>
                             ) : (
                               <span className="text-xs text-stone-400">—</span>
                             )}

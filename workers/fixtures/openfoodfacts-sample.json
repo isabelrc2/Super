@@ -1,0 +1,119 @@
+{
+  "count": 6,
+  "page": 1,
+  "page_count": 6,
+  "page_size": 50,
+  "skip": 0,
+  "products": [
+    {
+      "code": "8000139910289",
+      "nutriscore_grade": "a",
+      "nova_group": 1,
+      "allergens_tags": ["en:gluten"],
+      "labels_tags": ["en:pgi", "en:tsg", "fr:triman"],
+      "ingredients_analysis_tags": [
+        "en:palm-oil-free",
+        "en:vegan",
+        "en:vegetarian"
+      ],
+      "ingredients_text": "100% Semoule de _BLÉ_ dur de qualité supérieure.",
+      "ingredients_text_es": "Sémola de _trigo_ duro.",
+      "nutriments": {
+        "energy-kcal_100g": 351,
+        "proteins_100g": 14,
+        "sugars_100g": 3,
+        "salt_100g": 0
+      }
+    },
+    {
+      "code": "8410500003654",
+      "nutriscore_grade": "a",
+      "nova_group": 4,
+      "allergens_tags": ["en:milk"],
+      "labels_tags": [
+        "en:low-or-no-fat",
+        "en:no-gluten",
+        "en:green-dot",
+        "en:no-added-sugar",
+        "en:no-fat"
+      ],
+      "ingredients_analysis_tags": [
+        "en:palm-oil-free",
+        "en:non-vegan",
+        "en:maybe-vegetarian"
+      ],
+      "ingredients_text_es": "_Leche_ desnatada pasteurizada, pulpa y trozos de piña (10%), fermentos lácticos.",
+      "nutriments": {
+        "energy-kcal_100g": 46.6666666666667,
+        "proteins_100g": 4.41666666666667,
+        "sugars_100g": 6.66666666666667,
+        "salt_100g": 0.133333333333333
+      }
+    },
+    {
+      "code": "8414807514202",
+      "nutriscore_grade": "c",
+      "nova_group": 1,
+      "allergens_tags": ["en:milk"],
+      "labels_tags": ["en:fsc", "es:Leche-espanola"],
+      "ingredients_analysis_tags": [
+        "en:palm-oil-free",
+        "en:non-vegan",
+        "en:vegetarian"
+      ],
+      "ingredients_text_es": "_Leche_ entera UHT de vaca.",
+      "nutriments": {
+        "energy-kcal_100g": 63,
+        "proteins_100g": 3.1,
+        "sugars_100g": 4.6,
+        "salt_100g": 0.13
+      }
+    },
+    {
+      "code": "8410967002214",
+      "nutriscore_grade": "a",
+      "nova_group": 3,
+      "allergens_tags": ["en:fish"],
+      "labels_tags": [],
+      "ingredients_analysis_tags": [
+        "en:palm-oil-free",
+        "en:non-vegan",
+        "en:non-vegetarian"
+      ],
+      "ingredients_text_es": "_Atún_ claro, agua y sal.",
+      "nutriments": {
+        "energy-kcal_100g": 99,
+        "proteins_100g": 23,
+        "sugars_100g": 0,
+        "salt_100g": 0.91
+      }
+    },
+    {
+      "code": "8410436322980",
+      "nutriscore_grade": "unknown",
+      "allergens_tags": []
+    },
+    {
+      "code": "0012345678905",
+      "nutriscore_grade": "not-applicable",
+      "nova_group": 9,
+      "allergens_tags": ["es:gluten", "en:gluten", "es:soja"],
+      "labels_tags": [
+        "en:no-gluten",
+        "en:no-lactose",
+        "en:eu-organic",
+        "en:vegan"
+      ],
+      "ingredients_analysis_tags": ["en:non-vegan", "en:palm-oil"],
+      "ingredients_text": "   Harina de _trigo_ y _soja_ ecológica.  ",
+      "nutriments": {
+        "energy-kcal_100g": -10,
+        "energy_100g": 1255.2,
+        "energy_unit": "kJ",
+        "proteins_100g": 180,
+        "sugars_100g": 12.345,
+        "salt_100g": 1.25
+      }
+    }
+  ]
+}

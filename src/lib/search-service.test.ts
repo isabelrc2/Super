@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GET as healthGet } from '@/app/api/health/route';
 import { GET as searchGet } from '@/app/api/search/route';
 import {
   buildSearchTokens,
@@ -7,6 +8,7 @@ import {
   isEanQuery,
   isOlderThanSevenDays,
   isValidPostalCode,
+  resolveFreshnessFromSyncRuns,
   selectLatestPriceRecords,
   sortSearchItems,
   type CanonicalMeta,
@@ -247,5 +249,67 @@ describe('groupSearchItemsByCanonical (Sprint 10)', () => {
 
     expect(groups[1]?.supermarketCount).toBe(1);
     expect(groups[1]?.savingsPercentage).toBeNull();
+  });
+});
+
+describe('resolveFreshnessFromSyncRuns y GET /api/health (Sprint 11)', () => {
+  it('prioriza el último sync_run con status ok y expone alerta si el intento más reciente falló', () => {
+    const freshness = resolveFreshnessFromSyncRuns({
+      market: {
+        slug: 'mercadona',
+        name: 'Mercadona',
+        data_source: 'direct_internal_api',
+      },
+      postalCode: '28010',
+      hasZone: true,
+      syncRuns: [
+        {
+          supermarket_slug: 'mercadona',
+          status: 'error',
+          started_at: '2026-12-06T03:00:00Z',
+          finished_at: '2026-12-06T03:00:10Z',
+          products_upserted: 0,
+        },
+        {
+          supermarket_slug: 'mercadona',
+          status: 'ok',
+          started_at: '2026-12-05T03:00:00Z',
+          finished_at: '2026-12-05T03:01:44Z',
+          products_upserted: 4433,
+        },
+      ],
+      fallbackPriceRecordedAt: '2026-12-04T22:00:00Z',
+    });
+
+    expect(freshness.lastRecordedAt).toBe('2026-12-05T03:01:44Z');
+    expect(freshness.lastSyncRunAt).toBe('2026-12-05T03:01:44Z');
+    expect(freshness.lastSyncStatus).toBe('error');
+    expect(freshness.productsSynced).toBe(4433);
+  });
+
+  it('usa el respaldo de price_records cuando no existe ningún sync_run ok', () => {
+    const freshness = resolveFreshnessFromSyncRuns({
+      market: {
+        slug: 'carrefour',
+        name: 'Carrefour',
+        data_source: 'third_party_aggregator',
+      },
+      postalCode: '28010',
+      hasZone: true,
+      syncRuns: [],
+      fallbackPriceRecordedAt: '2026-12-04T22:50:00Z',
+    });
+
+    expect(freshness.lastRecordedAt).toBe('2026-12-04T22:50:00Z');
+    expect(freshness.lastSyncRunAt).toBeNull();
+    expect(freshness.productsSynced).toBeNull();
+  });
+
+  it('GET /api/health devuelve HTTP 400 ante código postal inválido', async () => {
+    const response = await healthGet(
+      new Request('http://localhost:3000/api/health?cp=123'),
+    );
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 });

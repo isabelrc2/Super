@@ -1,0 +1,124 @@
+name: Sync Supermarket Prices
+
+on:
+  schedule:
+    # 03:00 UTC -> 04:00 CET (invierno) / 05:00 CEST (verano)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      postal_code:
+        description: 'Código postal de 5 dígitos'
+        required: false
+        default: '28010'
+        type: string
+      limit_categories:
+        description: 'Límite opcional de categorías para prueba rápida (vacío = catálogo completo)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: sync-prices
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync catalogs & match canonical products
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      POSTAL_CODE: ${{ inputs.postal_code || '28010' }}
+      LIMIT_CATEGORIES: ${{ inputs.limit_categories || '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify required Supabase secrets
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Faltan GitHub Secrets obligatorios (NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY)."
+            exit 1
+          fi
+          echo "Secrets de Supabase verificados."
+
+      - name: Sync Mercadona
+        id: mercadona
+        continue-on-error: true
+        run: |
+          ARGS="--cp=${POSTAL_CODE}"
+          if [ -n "$LIMIT_CATEGORIES" ]; then
+            ARGS="${ARGS} --limit-categories=${LIMIT_CATEGORIES}"
+          fi
+          npm run sync:mercadona -- $ARGS
+
+      - name: Sync Dia
+        id: dia
+        continue-on-error: true
+        run: |
+          ARGS="--cp=${POSTAL_CODE}"
+          if [ -n "$LIMIT_CATEGORIES" ]; then
+            ARGS="${ARGS} --limit-categories=${LIMIT_CATEGORIES}"
+          fi
+          npm run sync:dia -- $ARGS
+
+      - name: Sync Consum
+        id: consum
+        continue-on-error: true
+        run: |
+          ARGS="--cp=${POSTAL_CODE}"
+          if [ -n "$LIMIT_CATEGORIES" ]; then
+            ARGS="${ARGS} --limit-categories=${LIMIT_CATEGORIES}"
+          fi
+          npm run sync:consum -- $ARGS
+
+      - name: Match canonical products
+        id: match
+        run: npm run sync:match
+
+      - name: Audit normalizer & publish summary
+        if: always()
+        run: |
+          npm run audit:normalizer -- --cp="${POSTAL_CODE}" || true
+          {
+            echo "## Resumen de sincronización nocturna (CP ${POSTAL_CODE})"
+            echo ""
+            echo "| Etapa | Resultado |"
+            echo "| :--- | :--- |"
+            echo "| Mercadona | \`${{ steps.mercadona.outcome }}\` |"
+            echo "| Dia | \`${{ steps.dia.outcome }}\` |"
+            echo "| Consum | \`${{ steps.consum.outcome }}\` |"
+            echo "| Emparejamiento (\`sync:match\`) | \`${{ steps.match.outcome }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${{ steps.mercadona.outcome }}" != "success" ]; then
+            echo "::warning::Mercadona finalizó con estado ${{ steps.mercadona.outcome }}."
+          fi
+          if [ "${{ steps.dia.outcome }}" != "success" ]; then
+            echo "::warning::Dia finalizó con estado ${{ steps.dia.outcome }}."
+          fi
+          if [ "${{ steps.consum.outcome }}" != "success" ]; then
+            echo "::warning::Consum finalizó con estado ${{ steps.consum.outcome }}."
+          fi
+
+          if [ "${{ steps.mercadona.outcome }}" != "success" ] && [ "${{ steps.dia.outcome }}" != "success" ] && [ "${{ steps.consum.outcome }}" != "success" ]; then
+            echo "::error::Fallaron los 3 conectores de supermercado."
+            exit 1
+          fi
+
+          if [ "${{ steps.match.outcome }}" != "success" ]; then
+            echo "::error::Falló el emparejamiento de productos canónicos."
+            exit 1
+          fi

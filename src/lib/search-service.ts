@@ -4,6 +4,7 @@ import {
   type DataSource,
   type PriceRecord,
   type SupermarketSlug,
+  type SyncRunStatus,
   type TypedSupabaseClient,
   type UnitType,
 } from '@/lib/supabase';
@@ -27,6 +28,17 @@ export type FreshnessItem = {
   postalCode: string;
   hasZone: boolean;
   lastRecordedAt: string | null;
+  lastSyncRunAt?: string | null;
+  lastSyncStatus?: SyncRunStatus | null;
+  productsSynced?: number | null;
+};
+
+export type SyncRunSummaryRow = {
+  supermarket_slug: string;
+  status: SyncRunStatus;
+  started_at: string;
+  finished_at: string | null;
+  products_upserted: number;
 };
 
 export type SearchProductItem = {
@@ -394,6 +406,147 @@ export function groupSearchItemsByCanonical(
 }
 
 /**
+ * Combina las ejecuciones reales de `sync_runs` (priorizando el último run `ok`)
+ * con el respaldo de `price_records.recorded_at` para cadenas sin `sync_runs`.
+ */
+export function resolveFreshnessFromSyncRuns(params: {
+  market: { slug: string; name: string; data_source: string };
+  postalCode: string;
+  hasZone: boolean;
+  syncRuns: SyncRunSummaryRow[];
+  fallbackPriceRecordedAt: string | null;
+}): FreshnessItem {
+  const { market, postalCode, hasZone, syncRuns, fallbackPriceRecordedAt } =
+    params;
+
+  const marketRuns = [...syncRuns]
+    .filter((r) => r.supermarket_slug === market.slug)
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+
+  const latestAny = marketRuns[0] ?? null;
+  const latestOk = marketRuns.find((r) => r.status === 'ok') ?? null;
+  const lastSyncRunAt = latestOk
+    ? (latestOk.finished_at ?? latestOk.started_at)
+    : null;
+
+  return {
+    slug: market.slug,
+    name: market.name,
+    dataSource: market.data_source,
+    postalCode,
+    hasZone: hasZone || Boolean(latestOk),
+    lastRecordedAt: lastSyncRunAt ?? fallbackPriceRecordedAt ?? null,
+    lastSyncRunAt,
+    lastSyncStatus: latestAny?.status ?? null,
+    productsSynced: latestOk ? latestOk.products_upserted : null,
+  };
+}
+
+/**
+ * Consulta la frescura real por supermercado alimentada desde `sync_runs` (`status = 'ok'`)
+ * con respaldo en `price_records` para cadenas heredadas sin ejecuciones en `sync_runs`.
+ */
+export async function fetchSupermarketFreshness(
+  supabase: TypedSupabaseClient,
+  postalCode: string,
+): Promise<{
+  supermarkets: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    data_source: string;
+  }>;
+  zones: Array<{
+    id: string;
+    supermarket_id: string | null;
+    postal_code: string;
+    external_store_id: string | null;
+  }>;
+  freshness: FreshnessItem[];
+}> {
+  const [supermarketsRes, zonesRes, syncRunsRes] = await Promise.all([
+    supabase.from('supermarkets').select('id, slug, name, data_source'),
+    supabase
+      .from('store_zones')
+      .select('id, supermarket_id, postal_code, external_store_id')
+      .eq('postal_code', postalCode),
+    supabase
+      .from('sync_runs')
+      .select(
+        'supermarket_slug, status, started_at, finished_at, products_upserted',
+      )
+      .eq('postal_code', postalCode)
+      .order('started_at', { ascending: false })
+      .limit(50),
+  ]);
+
+  if (supermarketsRes.error) {
+    throw new Error(
+      `Error cargando supermercados: ${supermarketsRes.error.message}`,
+    );
+  }
+  if (zonesRes.error) {
+    throw new Error(
+      `Error cargando zonas para CP ${postalCode}: ${zonesRes.error.message}`,
+    );
+  }
+  if (syncRunsRes.error) {
+    throw new Error(
+      `Error cargando sync_runs para CP ${postalCode}: ${syncRunsRes.error.message}`,
+    );
+  }
+
+  const supermarkets = [...(supermarketsRes.data ?? [])].sort(
+    (a, b) =>
+      (SUPERMARKET_ORDER[a.slug] ?? 99) - (SUPERMARKET_ORDER[b.slug] ?? 99),
+  );
+  const zones = zonesRes.data ?? [];
+  const syncRuns = (syncRunsRes.data ?? []) as SyncRunSummaryRow[];
+  const zoneBySupermarketId = new Map(
+    zones
+      .filter((z) => z.supermarket_id)
+      .map((z) => [z.supermarket_id as string, z]),
+  );
+
+  const freshness: FreshnessItem[] = await Promise.all(
+    supermarkets.map(async (market) => {
+      const zone = zoneBySupermarketId.get(market.id);
+      const hasOkSyncRun = syncRuns.some(
+        (r) => r.supermarket_slug === market.slug && r.status === 'ok',
+      );
+
+      let fallbackPriceRecordedAt: string | null = null;
+      if (!hasOkSyncRun && zone) {
+        const { data: latestRow, error: latestError } = await supabase
+          .from('price_records')
+          .select('recorded_at')
+          .eq('store_zone_id', zone.id)
+          .order('recorded_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (latestError) {
+          throw new Error(
+            `Error consultando frescura de ${market.slug}: ${latestError.message}`,
+          );
+        }
+        fallbackPriceRecordedAt = latestRow?.recorded_at ?? null;
+      }
+
+      return resolveFreshnessFromSyncRuns({
+        market,
+        postalCode,
+        hasZone: Boolean(zone),
+        syncRuns,
+        fallbackPriceRecordedAt,
+      });
+    }),
+  );
+
+  return { supermarkets, zones, freshness };
+}
+
+/**
  * Ejecuta la consulta de frescura por supermercado y búsqueda comparativa por código postal.
  */
 export async function executeProductSearch(
@@ -407,76 +560,19 @@ export async function executeProductSearch(
 
   const { mode, normalizedQuery, tokens } = buildSearchTokens(rawQuery);
 
-  const [supermarketsRes, zonesRes] = await Promise.all([
-    supabase.from('supermarkets').select('id, slug, name, data_source'),
-    supabase
-      .from('store_zones')
-      .select('id, supermarket_id, postal_code, external_store_id')
-      .eq('postal_code', postalCode),
-  ]);
-
-  if (supermarketsRes.error) {
-    throw new Error(
-      `Error cargando supermercados: ${supermarketsRes.error.message}`,
-    );
-  }
-  if (zonesRes.error) {
-    throw new Error(
-      `Error cargando zonas para CP ${postalCode}: ${zonesRes.error.message}`,
-    );
-  }
-
-  const supermarkets = [...(supermarketsRes.data ?? [])].sort(
-    (a, b) =>
-      (SUPERMARKET_ORDER[a.slug] ?? 99) - (SUPERMARKET_ORDER[b.slug] ?? 99),
+  const { supermarkets, zones, freshness } = await fetchSupermarketFreshness(
+    supabase,
+    postalCode,
   );
+
   const supermarketById = new Map(supermarkets.map((s) => [s.id, s]));
   const zoneBySupermarketId = new Map(
-    (zonesRes.data ?? [])
+    zones
       .filter((z) => z.supermarket_id)
       .map((z) => [z.supermarket_id as string, z]),
   );
 
-  const freshness: FreshnessItem[] = await Promise.all(
-    supermarkets.map(async (market) => {
-      const zone = zoneBySupermarketId.get(market.id);
-      if (!zone) {
-        return {
-          slug: market.slug,
-          name: market.name,
-          dataSource: market.data_source,
-          postalCode,
-          hasZone: false,
-          lastRecordedAt: null,
-        };
-      }
-
-      const { data: latestRow, error: latestError } = await supabase
-        .from('price_records')
-        .select('recorded_at')
-        .eq('store_zone_id', zone.id)
-        .order('recorded_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (latestError) {
-        throw new Error(
-          `Error consultando frescura de ${market.slug}: ${latestError.message}`,
-        );
-      }
-
-      return {
-        slug: market.slug,
-        name: market.name,
-        dataSource: market.data_source,
-        postalCode,
-        hasZone: true,
-        lastRecordedAt: latestRow?.recorded_at ?? null,
-      };
-    }),
-  );
-
-  const activeZones = zonesRes.data ?? [];
+  const activeZones = zones;
   if (mode === 'empty' || activeZones.length === 0) {
     return {
       postalCode,

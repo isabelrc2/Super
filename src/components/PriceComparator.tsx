@@ -293,7 +293,7 @@ export default function PriceComparator({
             Estado de frescura de ingesta · CP {data.postalCode}
           </h2>
           <span className="text-xs text-stone-400">
-            Última sincronización registrada (recorded_at)
+            Última sincronización verificada (sync_runs)
           </span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -327,7 +327,19 @@ export default function PriceComparator({
                   }`}
                 >
                   {formatRelativeAge(item.lastRecordedAt)}
+                  {typeof item.productsSynced === 'number' &&
+                    item.productsSynced > 0 && (
+                      <span className="text-stone-400">
+                        {' '}
+                        · {item.productsSynced.toLocaleString('es-ES')} prod.
+                      </span>
+                    )}
                 </p>
+                {item.lastSyncStatus === 'error' && (
+                  <p className="mt-1 text-[11px] font-medium text-amber-700">
+                    Último intento con incidencias
+                  </p>
+                )}
               </div>
             );
           })}

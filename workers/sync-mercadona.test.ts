@@ -794,4 +794,72 @@ describe('runMercadonaSync (flujo completo con mocks)', () => {
       error_message: expect.stringContaining('115:HTTP 500'),
     });
   });
+
+  it('registra status error en sync_runs si falla la descarga inicial del menú de categorías (HTTP 403)', async () => {
+    const fetchMock: FetchLike = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/customers/postal-code/')) {
+        return new Response(JSON.stringify({ warehouse: 'mad1' }), {
+          status: 200,
+        });
+      }
+      return new Response('Forbidden', { status: 403 });
+    });
+
+    const failedInserts: Array<{
+      supermarket_slug?: string;
+      status?: string;
+      error_message?: string | null;
+    }> = [];
+
+    const supabaseStub = {
+      from: (table: string) => {
+        if (table === 'sync_runs') {
+          return {
+            insert: (row: {
+              supermarket_slug?: string;
+              status?: string;
+              error_message?: string | null;
+            }) => {
+              failedInserts.push(row);
+              return {
+                select: () => ({
+                  single: async () => ({
+                    data: { id: 'run-mercadona-403' },
+                    error: null,
+                  }),
+                }),
+              };
+            },
+          };
+        }
+        throw new Error(`Tabla no esperada: ${table}`);
+      },
+    } as unknown as TypedSupabaseClient;
+
+    await expect(
+      runMercadonaSync(
+        {
+          postalCode: '28010',
+          limitCategories: 1,
+          dryRun: false,
+          forcePrices: false,
+        },
+        {
+          fetchFn: fetchMock,
+          sleepFn: async () => {},
+          supabase: supabaseStub,
+          logger: { log: vi.fn(), warn: vi.fn() },
+          randomFn: () => 0,
+        },
+      ),
+    ).rejects.toThrow(/HTTP 403/);
+
+    expect(failedInserts).toHaveLength(1);
+    expect(failedInserts[0]).toMatchObject({
+      supermarket_slug: 'mercadona',
+      status: 'error',
+      error_message: expect.stringContaining('HTTP 403'),
+    });
+  });
 });

@@ -2,8 +2,9 @@ name: Sync Supermarket Prices
 
 on:
   schedule:
-    # 03:00 UTC -> 04:00 CET (invierno) / 05:00 CEST (verano)
-    - cron: '0 3 * * *'
+    # 03:17 UTC -> 04:17 CET (invierno) / 05:17 CEST (verano)
+    # Minuto desplazado fuera de :00 para evitar retrasos/omisiones por congestión horaria en GitHub Actions
+    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       postal_code:
@@ -35,10 +36,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'

@@ -415,19 +415,37 @@ export function resolveFreshnessFromSyncRuns(params: {
   hasZone: boolean;
   syncRuns: SyncRunSummaryRow[];
   fallbackPriceRecordedAt: string | null;
+  catalogProductCount?: number | null;
 }): FreshnessItem {
-  const { market, postalCode, hasZone, syncRuns, fallbackPriceRecordedAt } =
-    params;
+  const {
+    market,
+    postalCode,
+    hasZone,
+    syncRuns,
+    fallbackPriceRecordedAt,
+    catalogProductCount,
+  } = params;
 
   const marketRuns = [...syncRuns]
     .filter((r) => r.supermarket_slug === market.slug)
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
 
   const latestAny = marketRuns[0] ?? null;
-  const latestOk = marketRuns.find((r) => r.status === 'ok') ?? null;
+  const okRuns = marketRuns.filter((r) => r.status === 'ok');
+  const latestOk = okRuns[0] ?? null;
+  const maxOkUpserted = okRuns.reduce(
+    (max, r) => Math.max(max, r.products_upserted),
+    0,
+  );
   const lastSyncRunAt = latestOk
     ? (latestOk.finished_at ?? latestOk.started_at)
     : null;
+  const productsSynced =
+    typeof catalogProductCount === 'number' && catalogProductCount > 0
+      ? catalogProductCount
+      : latestOk
+        ? Math.max(latestOk.products_upserted, maxOkUpserted)
+        : null;
 
   return {
     slug: market.slug,
@@ -438,7 +456,7 @@ export function resolveFreshnessFromSyncRuns(params: {
     lastRecordedAt: lastSyncRunAt ?? fallbackPriceRecordedAt ?? null,
     lastSyncRunAt,
     lastSyncStatus: latestAny?.status ?? null,
-    productsSynced: latestOk ? latestOk.products_upserted : null,
+    productsSynced,
   };
 }
 
@@ -533,12 +551,24 @@ export async function fetchSupermarketFreshness(
         fallbackPriceRecordedAt = latestRow?.recorded_at ?? null;
       }
 
+      const { count: catalogProductCount, error: countError } = await supabase
+        .from('supermarket_products')
+        .select('id', { count: 'exact', head: true })
+        .eq('supermarket_id', market.id);
+
+      if (countError) {
+        throw new Error(
+          `Error contando productos de ${market.slug}: ${countError.message}`,
+        );
+      }
+
       return resolveFreshnessFromSyncRuns({
         market,
         postalCode,
         hasZone: Boolean(zone),
         syncRuns,
         fallbackPriceRecordedAt,
+        catalogProductCount: catalogProductCount ?? null,
       });
     }),
   );

@@ -310,4 +310,66 @@ describe('runDiaSync (flujo completo contra fixtures locales y mocks)', () => {
     expect(sleepCalls[1]).toBeLessThanOrEqual(700);
     expect(sleepCalls[2]).toBeGreaterThanOrEqual(1000);
   });
+
+  it('registra status error en sync_runs si falla la descarga inicial de menu-data (HTTP 403)', async () => {
+    const fetchMock: FetchLike = vi.fn(async () => {
+      return new Response('Forbidden', { status: 403 });
+    });
+
+    const failedInserts: Array<{
+      supermarket_slug?: string;
+      status?: string;
+      error_message?: string | null;
+    }> = [];
+
+    const supabaseStub = {
+      from: (table: string) => {
+        if (table === 'sync_runs') {
+          return {
+            insert: (row: {
+              supermarket_slug?: string;
+              status?: string;
+              error_message?: string | null;
+            }) => {
+              failedInserts.push(row);
+              return {
+                select: () => ({
+                  single: async () => ({
+                    data: { id: 'run-dia-403' },
+                    error: null,
+                  }),
+                }),
+              };
+            },
+          };
+        }
+        throw new Error(`Tabla no esperada: ${table}`);
+      },
+    } as unknown as TypedSupabaseClient;
+
+    await expect(
+      runDiaSync(
+        {
+          postalCode: '28010',
+          limitCategories: 1,
+          dryRun: false,
+          forcePrices: false,
+        },
+        {
+          fetchFn: fetchMock,
+          sleepFn: async () => {},
+          supabase: supabaseStub,
+          logger: { log: vi.fn(), warn: vi.fn() },
+          randomFn: () => 0,
+        },
+      ),
+    ).rejects.toThrow(/HTTP 403/);
+
+    expect(failedInserts).toHaveLength(1);
+    expect(failedInserts[0]).toMatchObject({
+      supermarket_slug: 'dia',
+      status: 'error',
+      error_message: expect.stringContaining('HTTP 403'),
+    });
+  });
 });

@@ -4,7 +4,11 @@ import {
   type FetchLike,
   type SleepLike,
 } from './http';
-import { ingestProducts, normalizeRawProduct } from './ingest';
+import {
+  ingestProducts,
+  normalizeRawProduct,
+  recordFailedSyncRun,
+} from './ingest';
 import type { IngestResult, RawSupermarketProduct } from './types';
 
 export type { FetchLike, SleepLike };
@@ -542,12 +546,29 @@ export async function runTolSync(
   } = {},
 ): Promise<TolSyncSummary> {
   const logger = deps.logger ?? console;
-  const fetched = await fetchTolProducts(config, options, {
-    fetchFn: deps.fetchFn,
-    sleepFn: deps.sleepFn,
-    logger,
-    randomFn: deps.randomFn,
-  });
+  let fetched: TolFetchResult;
+  try {
+    fetched = await fetchTolProducts(config, options, {
+      fetchFn: deps.fetchFn,
+      sleepFn: deps.sleepFn,
+      logger,
+      randomFn: deps.randomFn,
+    });
+  } catch (error) {
+    if (!options.dryRun && deps.supabase) {
+      try {
+        await recordFailedSyncRun(deps.supabase, {
+          supermarketSlug: config.supermarketSlug,
+          postalCode: options.postalCode,
+          errorMessage: error instanceof Error ? error.message : String(error),
+          now: deps.now,
+        });
+      } catch {
+        // No enmascarar el error original de descarga si también falla la auditoría.
+      }
+    }
+    throw error;
+  }
 
   const maxFailureRate =
     config.maxCategoryFailureRate ?? DEFAULT_MAX_CATEGORY_FAILURE_RATE;

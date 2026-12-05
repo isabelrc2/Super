@@ -17,7 +17,11 @@ Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprint
   - [x] Más del 90 % del catálogo activo con `unit_price` válido (`99,09 %`).
   - [x] Productos básicos de la cesta cruzados entre Mercadona, Dia y Consum (`596` grupos en 2+ supermercados, `44` en 3+).
   - [ ] Monitorizar GitHub Actions durante al menos **7 días consecutivos** sin bloqueos ni incidencias en el cron nocturno antes de abrir la Oleada 2.
-  - Nota menor para mantenimiento: actualizar en futuro `actions/checkout@v4` y `actions/setup-node@v4` a `v5` cuando proceda por aviso de deprecación de Node.js 20 en runners de GitHub.
+- **Parche de auditoría post-Sprint 11:**
+  - Conectado `recordFailedSyncRun()` en `workers/sync-mercadona.ts`, `workers/sync-dia.ts` y `workers/lib/tol-connector.ts` ante fallos fatales previos a la ingesta (ej. HTTP 403/5xx al cargar el menú), con 3 tests unitarios adicionales.
+  - Actualizado `fetchSupermarketFreshness` / `resolveFreshnessFromSyncRuns` (`src/lib/search-service.ts`) para consultar el total exacto de productos activos por supermercado (`count: 'exact', head: true`) y preservar el recuento real del catálogo en `/` y `/api/health` incluso tras ejecuciones parciales con `--limit-categories`.
+  - Ajustado `.github/workflows/sync-prices.yml`: cron desplazado a `'17 3 * * *'` (fuera del pico `:00` de GitHub Actions) y actualización de `actions/checkout@v7` y `actions/setup-node@v7` (`node24`, eliminando avisos de deprecación de Node 20).
+  - Sincronizado el snapshot consolidado `supabase/schema.sql` con la FK explícita `canonical_product_id REFERENCES canonical_products(id)` y las funciones RPC `find_canonical_trgm_matches` / `bulk_assign_canonical_products` (`113/113` tests en verde).
 
 ## Resuelto en Sprint 10 (Fase 2)
 - Creada migración `supabase/migrations/004_canonical_products.sql` (y sincronizado `supabase/schema.sql`), aplicada en Supabase como `canonical_products_and_trgm`: extensión `pg_trgm` en esquema `extensions`, tabla `canonical_products` con RLS de solo `SELECT` e índice GIN trigram (`idx_canonical_trgm`), columna FK `supermarket_products.canonical_product_id` indexada y RPCs restringidos a `service_role` (`find_canonical_trgm_matches` y `bulk_assign_canonical_products`, `get_advisors` security: 0 alertas).

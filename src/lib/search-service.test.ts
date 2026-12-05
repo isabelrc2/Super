@@ -305,6 +305,56 @@ describe('resolveFreshnessFromSyncRuns y GET /api/health (Sprint 11)', () => {
     expect(freshness.productsSynced).toBeNull();
   });
 
+  it('conserva el total real del catálogo en productsSynced tras pruebas parciales con --limit-categories', () => {
+    const syncRuns = [
+      {
+        supermarket_slug: 'dia',
+        status: 'ok' as const,
+        started_at: '2026-12-05T01:37:35Z',
+        finished_at: '2026-12-05T01:37:36Z',
+        products_upserted: 11,
+      },
+      {
+        supermarket_slug: 'dia',
+        status: 'ok' as const,
+        started_at: '2026-12-05T00:50:50Z',
+        finished_at: '2026-12-05T00:51:01Z',
+        products_upserted: 5629,
+      },
+    ];
+
+    const withCatalogCount = resolveFreshnessFromSyncRuns({
+      market: {
+        slug: 'dia',
+        name: 'Dia',
+        data_source: 'direct_internal_api',
+      },
+      postalCode: '28010',
+      hasZone: true,
+      syncRuns,
+      fallbackPriceRecordedAt: null,
+      catalogProductCount: 5629,
+    });
+
+    expect(withCatalogCount.lastSyncRunAt).toBe('2026-12-05T01:37:36Z');
+    expect(withCatalogCount.productsSynced).toBe(5629);
+
+    const withoutCatalogCount = resolveFreshnessFromSyncRuns({
+      market: {
+        slug: 'dia',
+        name: 'Dia',
+        data_source: 'direct_internal_api',
+      },
+      postalCode: '28010',
+      hasZone: true,
+      syncRuns,
+      fallbackPriceRecordedAt: null,
+    });
+
+    expect(withoutCatalogCount.lastSyncRunAt).toBe('2026-12-05T01:37:36Z');
+    expect(withoutCatalogCount.productsSynced).toBe(5629);
+  });
+
   it('GET /api/health devuelve HTTP 400 ante código postal inválido', async () => {
     const response = await healthGet(
       new Request('http://localhost:3000/api/health?cp=123'),

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
   getSupabaseAdminClient,
+  isSupabaseAdminConfigured,
   type TypedSupabaseClient,
   type UnitType,
 } from '../src/lib/supabase';
@@ -10,7 +11,11 @@ import {
   type FetchLike,
   type SleepLike,
 } from './lib/http';
-import { ingestProducts, normalizeRawProduct } from './lib/ingest';
+import {
+  ingestProducts,
+  normalizeRawProduct,
+  recordFailedSyncRun,
+} from './lib/ingest';
 import type { IngestResult, RawSupermarketProduct } from './lib/types';
 
 export type { FetchLike, SleepLike };
@@ -812,12 +817,35 @@ export async function runMercadonaSync(
   } = {},
 ): Promise<MercadonaSyncSummary> {
   const logger = deps.logger ?? console;
-  const fetched = await fetchMercadonaProducts(options, {
-    fetchFn: deps.fetchFn,
-    sleepFn: deps.sleepFn,
-    logger,
-    randomFn: deps.randomFn,
-  });
+  let fetched: MercadonaFetchResult;
+  try {
+    fetched = await fetchMercadonaProducts(options, {
+      fetchFn: deps.fetchFn,
+      sleepFn: deps.sleepFn,
+      logger,
+      randomFn: deps.randomFn,
+    });
+  } catch (error) {
+    if (!options.dryRun) {
+      const supabase =
+        deps.supabase ??
+        (isSupabaseAdminConfigured() ? getSupabaseAdminClient() : undefined);
+      if (supabase) {
+        try {
+          await recordFailedSyncRun(supabase, {
+            supermarketSlug: 'mercadona',
+            postalCode: options.postalCode,
+            errorMessage:
+              error instanceof Error ? error.message : String(error),
+            now: deps.now,
+          });
+        } catch {
+          // No enmascarar el error original de descarga si también falla la auditoría.
+        }
+      }
+    }
+    throw error;
+  }
 
   const exceededFailureThreshold =
     fetched.categoryFailureRate > MAX_CATEGORY_FAILURE_RATE;

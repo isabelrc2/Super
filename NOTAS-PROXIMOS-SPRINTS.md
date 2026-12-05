@@ -1,6 +1,16 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP, Fase 2 — Oleada 1 y Sprints 12–13 de Fase 3 completados; listo para iniciar el Sprint 14).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP, Fase 2 — Oleada 1 y Sprints 12–14 de Fase 3 completados; listo para iniciar el Sprint 15).
+
+## Resuelto en Sprint 14 (Fase 3 — Bloque 3A)
+- Exportados tipos auxiliares `ShoppingListUpdate`, `ShoppingListMemberInsert`, `ShoppingListMemberUpdate`, `ShoppingListSectionInsert`, `ShoppingListSectionUpdate` y `ShoppingListItemUpdate` en `src/types/database.ts` y `src/lib/supabase.ts`.
+- Creado servicio de dominio y CRUD protegido por RLS `src/lib/shopping-lists-service.ts` + suite de tests deterministas sin red `src/lib/shopping-lists-service.test.ts`:
+  - Validación de los 3 modos de lista (`general`, `supermarket`, `category`), precarga opcional de subgrupos/grupos en modo `category`, detección de ciclos directos y profundos en subsecciones anidadas (`detectSectionCycle`) y cálculo determinista de envases/coste estimado (`computeListItemPricing`).
+  - Ítems duales (producto concreto vs. grupo de sustitutos + nota libre) con resolución automática de sustitutos reutilizando `evaluateSubstituteEligibility()` y tendencias vía RPC `public.get_product_price_trends(...)`, más snapshot automático en `custom_label` para blindar `chk_list_item_source` frente a `ON DELETE SET NULL` y futura compatibilidad colaborativa (Sprint 16).
+  - Árbol multinivel de subsecciones con breadcrumbs (`buildShoppingListSectionTree`), agrupación optimizada para Modo Supermercado (`groupItemsForSupermarketMode`) y subtotales separados **Común vs. Personal** (`computeShoppingListTotals`), sin filtrar por `user_id` en lecturas/ediciones para respetar `private.can_access_list` / `private.can_edit_list` (con control explícito `403` de propietario en `deleteShoppingList`).
+- Creados Route Handlers API dinámicos (`Cache-Control: no-store`, autenticación SSR + RLS): `src/app/api/lists/route.ts`, `src/app/api/lists/[id]/route.ts`, `src/app/api/lists/[id]/sections/route.ts` y `src/app/api/lists/[id]/items/route.ts` (incluyendo desmarcado masivo `resetChecked: true`).
+- Construida la interfaz de listas personalizadas: enlace **Listas** (`/listas`) en `src/components/AppNavbar.tsx`, `src/components/ShoppingListsDashboard.tsx`, `src/app/listas/page.tsx`, `src/components/ShoppingListView.tsx` y `src/app/listas/[id]/page.tsx` (creación en modos `general`/`supermarket`/`category`, subsecciones anidadas, buscador de catálogo integrado para productos concretos, selector de grupos de sustitutos, conmutador 1-clic *Modo Planificación / Modo Supermercado* con marcado optimista y cajón de completados reutilizable).
+- Verificación completa en verde: **`148/148` tests en verde** (`11` suites, incluyendo `11` nuevos tests deterministas sin red), `npm run typecheck` OK y `npm run build` OK.
 
 ## Resuelto en Sprint 13 (Fase 3 — Bloque 3A)
 - Exportados tipos auxiliares `CustomCategoryUpdate`, `CustomCategoryItemUpdate`, `UserProductExclusionInsert` y `PriceWatchlistUpdate` en `src/types/database.ts` y `src/lib/supabase.ts`.

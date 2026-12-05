@@ -897,7 +897,19 @@ export type PriceWatchlistUpdate =
   Database['public']['Tables']['price_watchlists']['Update'];
 export type ShoppingListInsert =
   Database['public']['Tables']['shopping_lists']['Insert'];
+export type ShoppingListUpdate =
+  Database['public']['Tables']['shopping_lists']['Update'];
+export type ShoppingListMemberInsert =
+  Database['public']['Tables']['shopping_list_members']['Insert'];
+export type ShoppingListMemberUpdate =
+  Database['public']['Tables']['shopping_list_members']['Update'];
+export type ShoppingListSectionInsert =
+  Database['public']['Tables']['shopping_list_sections']['Insert'];
+export type ShoppingListSectionUpdate =
+  Database['public']['Tables']['shopping_list_sections']['Update'];
 export type ShoppingListItemInsert =
   Database['public']['Tables']['shopping_list_items']['Insert'];
+export type ShoppingListItemUpdate =
+  Database['public']['Tables']['shopping_list_items']['Update'];
 export type ProductNutritionInsert =
   Database['public']['Tables']['product_nutrition']['Insert'];

@@ -123,7 +123,13 @@ export async function GET(request: Request, context: RouteContext) {
     const supabase = await createSupabaseServerClient();
     const overrides = parseQueryOverrides(searchParams);
     const data = await fetchListOptimizationData(
-      { userId: user.id, listId: id, postalCode: rawCp, overrides },
+      {
+        userId: user.id,
+        listId: id,
+        postalCode: rawCp,
+        currentUserEmail: user.email ?? null,
+        overrides,
+      },
       { supabase },
     );
 
@@ -226,6 +232,7 @@ export async function POST(request: Request, context: RouteContext) {
           userId: user.id,
           listId: id,
           postalCode,
+          currentUserEmail: user.email ?? null,
           overrides:
             body.preferFavoritesBias !== undefined
               ? { preferFavoritesBias: body.preferFavoritesBias }
@@ -253,6 +260,7 @@ export async function POST(request: Request, context: RouteContext) {
           userId: user.id,
           listId: id,
           postalCode,
+          currentUserEmail: user.email ?? null,
           overrides:
             body.preferFavoritesBias !== undefined
               ? { preferFavoritesBias: body.preferFavoritesBias }
@@ -291,6 +299,7 @@ export async function POST(request: Request, context: RouteContext) {
           userId: user.id,
           listId: id,
           postalCode,
+          currentUserEmail: user.email ?? null,
           overrides:
             body.preferFavoritesBias !== undefined
               ? { preferFavoritesBias: body.preferFavoritesBias }

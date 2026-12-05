@@ -57,7 +57,12 @@ export default async function OptimizeShoppingListPage({
   );
 
   const initialData = await fetchListOptimizationData(
-    { userId: user.id, listId: id, postalCode },
+    {
+      userId: user.id,
+      listId: id,
+      postalCode,
+      currentUserEmail: user.email ?? null,
+    },
     { supabase },
   );
 

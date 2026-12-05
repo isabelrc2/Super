@@ -4,6 +4,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import {
+  COLLABORATOR_ROLE_META,
+  computeListItemsExpenseBreakdown,
+  type ShoppingListCollaborator,
+} from '@/lib/list-collaboration-service';
+import {
   formatUnitSuffix,
   LIST_MODE_META,
   type EnrichedShoppingListItem,
@@ -15,6 +20,7 @@ import type {
   ExpenseScope,
   QuantityUnit,
   ShoppingListMode,
+  ShoppingListRole,
 } from '@/lib/supabase';
 
 export type ShoppingListViewMode = 'planning' | 'supermarket';
@@ -97,10 +103,27 @@ function flattenSectionTree(
   return result;
 }
 
+function resolvePersonalOwnerLabel(
+  assignedUserId: string | null,
+  collaborators: ShoppingListCollaborator[],
+): string | null {
+  if (!assignedUserId) {
+    return null;
+  }
+  const found = collaborators.find((c) => c.userId === assignedUserId);
+  if (found) {
+    return found.isCurrentUser ? `${found.displayName} (tú)` : found.displayName;
+  }
+  return `Miembro #${assignedUserId.slice(0, 4)}`;
+}
+
 function PlanningItemRow({
   item,
   sectionOptions,
   supermarkets,
+  collaborators,
+  currentUserId,
+  canEdit,
   busy,
   onToggleChecked,
   onPatchItem,
@@ -109,6 +132,9 @@ function PlanningItemRow({
   item: EnrichedShoppingListItem;
   sectionOptions: FlatSectionOption[];
   supermarkets: Array<{ id: string; slug: string; name: string }>;
+  collaborators: ShoppingListCollaborator[];
+  currentUserId: string;
+  canEdit: boolean;
   busy: boolean;
   onToggleChecked: (item: EnrichedShoppingListItem) => Promise<void>;
   onPatchItem: (
@@ -119,6 +145,7 @@ function PlanningItemRow({
       sectionId?: string | null;
       lockedSupermarketId?: string | null;
       expenseScope?: ExpenseScope;
+      assignedToUserId?: string | null;
       notes?: string | null;
     },
   ) => Promise<void>;
@@ -128,6 +155,19 @@ function PlanningItemRow({
   const [qty, setQty] = useState(String(item.quantity));
   const [unit, setUnit] = useState<QuantityUnit>(item.quantityUnit);
   const [notes, setNotes] = useState(item.notes ?? '');
+
+  const effectivePersonalUserId =
+    item.expenseScope === 'personal'
+      ? item.effectiveAssignedUserId ?? item.assignedToUserId ?? item.userId
+      : null;
+  const personalOwnerLabel = resolvePersonalOwnerLabel(
+    effectivePersonalUserId,
+    collaborators,
+  );
+  const scopeSelectValue =
+    item.expenseScope === 'personal'
+      ? `personal:${effectivePersonalUserId ?? currentUserId}`
+      : 'shared';
 
   async function handleSaveInline(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -156,9 +196,14 @@ function PlanningItemRow({
           <input
             type="checkbox"
             checked={item.isChecked}
-            onChange={() => onToggleChecked(item)}
+            disabled={!canEdit}
+            onChange={() => {
+              if (canEdit) {
+                void onToggleChecked(item);
+              }
+            }}
             aria-label={`Marcar ${item.displayName}`}
-            className="mt-1 h-4 w-4 cursor-pointer rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
+            className="mt-1 h-4 w-4 cursor-pointer rounded border-stone-300 text-emerald-700 focus:ring-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
           />
 
           <div className="min-w-0 flex-1">
@@ -194,24 +239,48 @@ function PlanningItemRow({
                 </span>
               )}
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  onPatchItem(item.id, {
-                    expenseScope:
-                      item.expenseScope === 'shared' ? 'personal' : 'shared',
-                  })
-                }
-                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
-                  item.expenseScope === 'personal'
-                    ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/20 hover:bg-amber-100'
-                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                }`}
-                title="Cambiar entre gasto Común y Personal"
-              >
-                {item.expenseScope === 'personal' ? 'Personal' : 'Común'}
-              </button>
+              {canEdit ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    onPatchItem(
+                      item.id,
+                      item.expenseScope === 'shared'
+                        ? {
+                            expenseScope: 'personal',
+                            assignedToUserId: currentUserId,
+                          }
+                        : {
+                            expenseScope: 'shared',
+                            assignedToUserId: null,
+                          },
+                    )
+                  }
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
+                    item.expenseScope === 'personal'
+                      ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/20 hover:bg-amber-100'
+                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                  }`}
+                  title="Cambiar entre gasto Común y Personal"
+                >
+                  {item.expenseScope === 'personal'
+                    ? `Personal${personalOwnerLabel ? ` · ${personalOwnerLabel}` : ''}`
+                    : 'Común'}
+                </button>
+              ) : (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    item.expenseScope === 'personal'
+                      ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/20'
+                      : 'bg-stone-100 text-stone-700'
+                  }`}
+                >
+                  {item.expenseScope === 'personal'
+                    ? `Personal${personalOwnerLabel ? ` · ${personalOwnerLabel}` : ''}`
+                    : 'Común'}
+                </span>
+              )}
 
               {!item.matchesTargetSupermarket && (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
@@ -311,67 +380,98 @@ function PlanningItemRow({
         </div>
       </div>
 
-      {/* Controles rápidos de sección, supermercado bloqueado y edición */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Sección del ítem"
-            value={item.sectionId ?? ''}
-            disabled={busy}
-            onChange={(e) =>
-              onPatchItem(item.id, { sectionId: e.target.value || null })
-            }
-            className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-900"
-          >
-            <option value="">Sin sección</option>
-            {sectionOptions.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+      {/* Controles rápidos de sección, supermercado bloqueado, ámbito y edición */}
+      {canEdit && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Sección del ítem"
+              value={item.sectionId ?? ''}
+              disabled={busy}
+              onChange={(e) =>
+                onPatchItem(item.id, { sectionId: e.target.value || null })
+              }
+              className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-900"
+            >
+              <option value="">Sin sección</option>
+              {sectionOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
 
-          <select
-            aria-label="Bloquear supermercado"
-            value={item.lockedSupermarketId ?? ''}
-            disabled={busy}
-            onChange={(e) =>
-              onPatchItem(item.id, {
-                lockedSupermarketId: e.target.value || null,
-              })
-            }
-            className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-900"
-          >
-            <option value="">Súper automático</option>
-            {supermarkets.map((m) => (
-              <option key={m.id} value={m.id}>
-                Fijar: {m.name}
-              </option>
-            ))}
-          </select>
+            <select
+              aria-label="Bloquear supermercado"
+              value={item.lockedSupermarketId ?? ''}
+              disabled={busy}
+              onChange={(e) =>
+                onPatchItem(item.id, {
+                  lockedSupermarketId: e.target.value || null,
+                })
+              }
+              className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-900"
+            >
+              <option value="">Súper automático</option>
+              {supermarkets.map((m) => (
+                <option key={m.id} value={m.id}>
+                  Fijar: {m.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Ámbito y persona del gasto"
+              value={scopeSelectValue}
+              disabled={busy}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === 'shared') {
+                  void onPatchItem(item.id, {
+                    expenseScope: 'shared',
+                    assignedToUserId: null,
+                  });
+                } else if (raw.startsWith('personal:')) {
+                  void onPatchItem(item.id, {
+                    expenseScope: 'personal',
+                    assignedToUserId: raw.slice('personal:'.length),
+                  });
+                }
+              }}
+              className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-900"
+            >
+              <option value="shared">Gasto: Común</option>
+              {collaborators.map((member) => (
+                <option key={member.userId} value={`personal:${member.userId}`}>
+                  Personal · {member.displayName}
+                  {member.isCurrentUser ? ' (tú)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setEditingDetails((prev) => !prev)}
+              className="rounded-lg px-2 py-1 font-semibold text-stone-600 hover:bg-stone-100"
+            >
+              {editingDetails ? 'Cerrar' : 'Cantidad / Nota'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onDeleteItem(item.id)}
+              className="rounded-lg px-2 py-1 font-semibold text-rose-600 hover:bg-rose-50"
+            >
+              Quitar
+            </button>
+          </div>
         </div>
+      )}
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setEditingDetails((prev) => !prev)}
-            className="rounded-lg px-2 py-1 font-semibold text-stone-600 hover:bg-stone-100"
-          >
-            {editingDetails ? 'Cerrar' : 'Cantidad / Nota'}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onDeleteItem(item.id)}
-            className="rounded-lg px-2 py-1 font-semibold text-rose-600 hover:bg-rose-50"
-          >
-            Quitar
-          </button>
-        </div>
-      </div>
-
-      {editingDetails && (
+      {canEdit && editingDetails && (
         <form
           onSubmit={handleSaveInline}
           className="mt-2.5 grid gap-2 rounded-lg bg-stone-50 p-2.5 sm:grid-cols-[100px_90px_1fr_auto]"
@@ -416,9 +516,13 @@ function PlanningItemRow({
 
 function SupermarketChecklistRow({
   item,
+  collaborators,
+  canEdit,
   onToggleChecked,
 }: {
   item: EnrichedShoppingListItem;
+  collaborators: ShoppingListCollaborator[];
+  canEdit: boolean;
   onToggleChecked: (item: EnrichedShoppingListItem) => Promise<void>;
 }) {
   const [showAlternatives, setShowAlternatives] = useState(false);
@@ -427,6 +531,13 @@ function SupermarketChecklistRow({
     item.kind === 'substitute_group' && item.resolvedOffer
       ? item.resolvedOffer.rawName
       : item.displayName;
+  const personalOwnerLabel =
+    item.expenseScope === 'personal'
+      ? resolvePersonalOwnerLabel(
+          item.effectiveAssignedUserId ?? item.assignedToUserId ?? item.userId,
+          collaborators,
+        )
+      : null;
 
   return (
     <div
@@ -437,16 +548,22 @@ function SupermarketChecklistRow({
       }`}
     >
       <div
-        role="button"
-        tabIndex={0}
-        onClick={() => onToggleChecked(item)}
+        role={canEdit ? 'button' : undefined}
+        tabIndex={canEdit ? 0 : undefined}
+        onClick={() => {
+          if (canEdit) {
+            void onToggleChecked(item);
+          }
+        }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          if (canEdit && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
             void onToggleChecked(item);
           }
         }}
-        className="flex cursor-pointer items-start justify-between gap-3 p-4 select-none"
+        className={`flex items-start justify-between gap-3 p-4 select-none ${
+          canEdit ? 'cursor-pointer' : 'cursor-default'
+        }`}
       >
         <div className="flex min-w-0 flex-1 items-start gap-3.5">
           <span
@@ -477,7 +594,9 @@ function SupermarketChecklistRow({
                     : 'bg-stone-100 text-stone-600'
                 }`}
               >
-                {item.expenseScope === 'personal' ? 'Personal' : 'Común'}
+                {item.expenseScope === 'personal'
+                  ? `Personal${personalOwnerLabel ? ` · ${personalOwnerLabel}` : ''}`
+                  : 'Común'}
               </span>
             </div>
 
@@ -605,6 +724,11 @@ export default function ShoppingListView({
   );
   const [renameSectionValue, setRenameSectionValue] = useState('');
 
+  // Panel colaborativo de miembros del hogar
+  const [showCollaboratorsPanel, setShowCollaboratorsPanel] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'editor' | 'viewer'>('editor');
+
   // Panel de añadir ítems duales
   const [addTab, setAddTab] = useState<AddItemTab>(
     initialDetail.availableGroups.length > 0 ? 'group' : 'product',
@@ -613,6 +737,9 @@ export default function ShoppingListView({
   const [itemQty, setItemQty] = useState('1');
   const [itemUnit, setItemUnit] = useState<QuantityUnit>('ud');
   const [itemScope, setItemScope] = useState<ExpenseScope>('shared');
+  const [itemAssignedUserId, setItemAssignedUserId] = useState(
+    initialDetail.currentUserId,
+  );
   const [itemLockedMarketId, setItemLockedMarketId] = useState('');
   const [itemNotes, setItemNotes] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState(
@@ -635,6 +762,10 @@ export default function ShoppingListView({
   const listId = detail.list.id;
   const postalCode = detail.postalCode;
   const sectionOptions = flattenSectionTree(detail.sectionTree);
+  const liveExpenseBreakdown = computeListItemsExpenseBreakdown(
+    detail.items,
+    detail.collaborators,
+  );
 
   async function reloadDetail() {
     const res = await fetch(
@@ -646,6 +777,115 @@ export default function ShoppingListView({
     }
     const fresh = (await res.json()) as ShoppingListDetail;
     setDetail(fresh);
+  }
+
+  async function handleInviteMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleaned = inviteEmail.trim().toLowerCase();
+    if (!cleaned) {
+      setError('Introduce el correo electrónico de la persona a invitar.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/lists/${listId}/members`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleaned, role: inviteRole }),
+      });
+      const json = (await response.json()) as {
+        error?: string;
+        member?: ShoppingListCollaborator;
+      };
+      if (!response.ok) {
+        throw new Error(json.error ?? 'No se pudo invitar al miembro.');
+      }
+      setInviteEmail('');
+      await reloadDetail();
+      setNotice(
+        `${json.member?.displayName ?? cleaned} añadido como ${COLLABORATOR_ROLE_META[inviteRole].shortLabel}.`,
+      );
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'No se pudo invitar al miembro.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUpdateMemberRole(
+    memberUserId: string,
+    role: ShoppingListRole,
+  ) {
+    if (role !== 'editor' && role !== 'viewer') {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/lists/${listId}/members`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: memberUserId, role }),
+      });
+      const json = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(json.error ?? 'No se pudo actualizar el rol.');
+      }
+      await reloadDetail();
+      setNotice('Rol del miembro actualizado.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'No se pudo actualizar el rol.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveOrLeaveMember(member: ShoppingListCollaborator) {
+    const confirmMsg = member.isCurrentUser
+      ? `¿Salir de la lista compartida "${detail.list.name}"? Dejarás de verla hasta que vuelvan a invitarte.`
+      : `¿Quitar a "${member.displayName}" de esta lista?`;
+    if (!window.confirm(confirmMsg)) {
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(
+        `/api/lists/${listId}/members?userId=${encodeURIComponent(member.userId)}`,
+        { method: 'DELETE' },
+      );
+      const json = (await response.json()) as {
+        error?: string;
+        leftList?: boolean;
+      };
+      if (!response.ok) {
+        throw new Error(json.error ?? 'No se pudo actualizar los miembros.');
+      }
+      if (json.leftList) {
+        router.push('/listas');
+        router.refresh();
+        return;
+      }
+      await reloadDetail();
+      setNotice(`${member.displayName} eliminado de la lista.`);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo actualizar los miembros.',
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleSaveListMeta(event: FormEvent<HTMLFormElement>) {
@@ -845,6 +1085,10 @@ export default function ShoppingListView({
           quantity: parsedQty,
           quantityUnit: itemUnit,
           expenseScope: itemScope,
+          assignedToUserId:
+            itemScope === 'personal'
+              ? itemAssignedUserId || detail.currentUserId
+              : null,
           lockedSupermarketId: itemLockedMarketId || null,
           notes: itemNotes.trim() || null,
         }),
@@ -957,6 +1201,7 @@ export default function ShoppingListView({
       sectionId?: string | null;
       lockedSupermarketId?: string | null;
       expenseScope?: ExpenseScope;
+      assignedToUserId?: string | null;
       notes?: string | null;
     },
   ) {
@@ -1107,70 +1352,72 @@ export default function ShoppingListView({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 text-xs">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setInlineSubParentId(
-                  inlineSubParentId === node.id ? null : node.id,
-                );
-                setInlineSubName('');
-              }}
-              className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 font-semibold text-stone-700 hover:bg-stone-100"
-            >
-              + Subsección
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setRenamingSectionId(node.id);
-                setRenameSectionValue(node.name);
-              }}
-              className="rounded-lg px-2 py-1 font-semibold text-stone-600 hover:bg-stone-200/70"
-            >
-              Renombrar
-            </button>
-            {canMoveUp && (
+          {detail.canEdit && (
+            <div className="flex flex-wrap items-center gap-1 text-xs">
               <button
                 type="button"
                 disabled={busy}
-                onClick={() =>
-                  handlePatchSection(node.id, {
-                    sortOrder: siblings[index - 1].sortOrder - 1,
-                  })
-                }
-                aria-label={`Subir ${node.name}`}
-                className="rounded-lg px-2 py-1 font-bold text-stone-600 hover:bg-stone-200/70"
+                onClick={() => {
+                  setInlineSubParentId(
+                    inlineSubParentId === node.id ? null : node.id,
+                  );
+                  setInlineSubName('');
+                }}
+                className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 font-semibold text-stone-700 hover:bg-stone-100"
               >
-                ↑
+                + Subsección
               </button>
-            )}
-            {canMoveDown && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() =>
-                  handlePatchSection(node.id, {
-                    sortOrder: siblings[index + 1].sortOrder + 1,
-                  })
-                }
-                aria-label={`Bajar ${node.name}`}
-                className="rounded-lg px-2 py-1 font-bold text-stone-600 hover:bg-stone-200/70"
+                onClick={() => {
+                  setRenamingSectionId(node.id);
+                  setRenameSectionValue(node.name);
+                }}
+                className="rounded-lg px-2 py-1 font-semibold text-stone-600 hover:bg-stone-200/70"
               >
-                ↓
+                Renombrar
               </button>
-            )}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => handleDeleteSection(node)}
-              className="rounded-lg px-2 py-1 font-semibold text-rose-600 hover:bg-rose-50"
-            >
-              Eliminar
-            </button>
-          </div>
+              {canMoveUp && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    handlePatchSection(node.id, {
+                      sortOrder: siblings[index - 1].sortOrder - 1,
+                    })
+                  }
+                  aria-label={`Subir ${node.name}`}
+                  className="rounded-lg px-2 py-1 font-bold text-stone-600 hover:bg-stone-200/70"
+                >
+                  ↑
+                </button>
+              )}
+              {canMoveDown && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    handlePatchSection(node.id, {
+                      sortOrder: siblings[index + 1].sortOrder + 1,
+                    })
+                  }
+                  aria-label={`Bajar ${node.name}`}
+                  className="rounded-lg px-2 py-1 font-bold text-stone-600 hover:bg-stone-200/70"
+                >
+                  ↓
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleDeleteSection(node)}
+                className="rounded-lg px-2 py-1 font-semibold text-rose-600 hover:bg-rose-50"
+              >
+                Eliminar
+              </button>
+            </div>
+          )}
         </div>
 
         {inlineSubParentId === node.id && (
@@ -1219,6 +1466,9 @@ export default function ShoppingListView({
                   item={item}
                   sectionOptions={sectionOptions}
                   supermarkets={detail.availableSupermarkets}
+                  collaborators={detail.collaborators}
+                  currentUserId={detail.currentUserId}
+                  canEdit={detail.canEdit}
                   busy={busy}
                   onToggleChecked={handleToggleChecked}
                   onPatchItem={handlePatchItem}
@@ -1265,6 +1515,8 @@ export default function ShoppingListView({
             <SupermarketChecklistRow
               key={item.id}
               item={item}
+              collaborators={detail.collaborators}
+              canEdit={detail.canEdit}
               onToggleChecked={handleToggleChecked}
             />
           ))}
@@ -1354,6 +1606,17 @@ export default function ShoppingListView({
               <span className="font-mono text-xs text-stone-500">
                 CP {postalCode}
               </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  detail.isOwner
+                    ? 'bg-stone-900 text-white'
+                    : detail.canEdit
+                      ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600/20'
+                      : 'bg-amber-50 text-amber-900 ring-1 ring-amber-600/20'
+                }`}
+              >
+                {COLLABORATOR_ROLE_META[detail.currentUserRole].shortLabel}
+              </span>
             </div>
 
             <h1 className="mt-2 font-serif text-3xl font-bold tracking-tight text-stone-950">
@@ -1363,19 +1626,44 @@ export default function ShoppingListView({
 
           {viewMode === 'planning' && (
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCollaboratorsPanel((prev) => !prev)}
+                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                  showCollaboratorsPanel
+                    ? 'border-indigo-600 bg-indigo-50 text-indigo-900'
+                    : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                }`}
+              >
+                <span className="flex -space-x-1.5">
+                  {detail.collaborators.slice(0, 3).map((m) => (
+                    <span
+                      key={m.userId}
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-stone-900 text-[9px] font-bold text-white ring-2 ring-white"
+                    >
+                      {m.initials}
+                    </span>
+                  ))}
+                </span>
+                <span>
+                  Hogar / Compartir ({detail.collaborators.length})
+                </span>
+              </button>
               <Link
                 href={`/listas/${listId}/optimizar?cp=${encodeURIComponent(postalCode)}`}
                 className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
               >
                 Optimizar cesta
               </Link>
-              <button
-                type="button"
-                onClick={() => setEditingListMeta((prev) => !prev)}
-                className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-              >
-                {editingListMeta ? 'Cerrar ajustes' : 'Editar lista'}
-              </button>
+              {detail.canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setEditingListMeta((prev) => !prev)}
+                  className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  {editingListMeta ? 'Cerrar ajustes' : 'Editar lista'}
+                </button>
+              )}
               {detail.isOwner && (
                 <button
                   type="button"
@@ -1389,6 +1677,165 @@ export default function ShoppingListView({
             </div>
           )}
         </div>
+
+        {/* Panel desplegable de Colaboradores del Hogar */}
+        {showCollaboratorsPanel && (
+          <section className="mt-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-base font-bold text-stone-950">
+                  Miembros del Hogar ({detail.collaborators.length})
+                </h2>
+                <p className="text-xs text-stone-600">
+                  Comparte esta lista con tu pareja, familia o piso compartido.
+                  Los gastos comunes se dividen entre los miembros y los
+                  personales se suman a cada persona.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCollaboratorsPanel(false)}
+                className="rounded-lg px-2 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-200/70"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              {detail.collaborators.map((member) => (
+                <div
+                  key={member.userId}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-900 text-xs font-bold text-white">
+                      {member.initials}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-stone-900">
+                          {member.displayName}
+                        </span>
+                        {member.isCurrentUser && (
+                          <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">
+                            Tú
+                          </span>
+                        )}
+                      </div>
+                      {member.email && (
+                        <p className="truncate text-xs text-stone-500">
+                          {member.email}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {member.isOwner ? (
+                      <span className="rounded-full bg-stone-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                        Propietario
+                      </span>
+                    ) : detail.isOwner ? (
+                      <>
+                        <select
+                          aria-label={`Rol de ${member.displayName}`}
+                          value={member.role}
+                          disabled={busy}
+                          onChange={(e) =>
+                            void handleUpdateMemberRole(
+                              member.userId,
+                              e.target.value as ShoppingListRole,
+                            )
+                          }
+                          className="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-xs font-semibold text-stone-800"
+                        >
+                          <option value="editor">Editor</option>
+                          <option value="viewer">Solo lectura</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRemoveOrLeaveMember(member)}
+                          className="rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                        >
+                          Quitar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700">
+                          {COLLABORATOR_ROLE_META[member.role].shortLabel}
+                        </span>
+                        {member.isCurrentUser && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleRemoveOrLeaveMember(member)
+                            }
+                            className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                          >
+                            Salir de la lista
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {detail.isOwner && (
+              <form
+                onSubmit={handleInviteMember}
+                className="mt-4 grid gap-2.5 border-t border-indigo-200/70 pt-3.5 sm:grid-cols-[1fr_160px_auto] sm:items-end"
+              >
+                <div>
+                  <label
+                    htmlFor="invite-member-email"
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-stone-600"
+                  >
+                    Invitar por correo electrónico (cuenta registrada)
+                  </label>
+                  <input
+                    id="invite-member-email"
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="pareja@ejemplo.com"
+                    className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-900 outline-none focus:border-stone-900"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="invite-member-role"
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-stone-600"
+                  >
+                    Permiso
+                  </label>
+                  <select
+                    id="invite-member-role"
+                    value={inviteRole}
+                    onChange={(e) =>
+                      setInviteRole(e.target.value as 'editor' | 'viewer')
+                    }
+                    className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-900"
+                  >
+                    <option value="editor">Editor (puede modificar)</option>
+                    <option value="viewer">Solo lectura</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded-lg bg-stone-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-stone-800 disabled:opacity-50"
+                >
+                  + Invitar
+                </button>
+              </form>
+            )}
+          </section>
+        )}
 
         {/* Ajustes editables de la lista */}
         {editingListMeta && viewMode === 'planning' && (
@@ -1493,28 +1940,87 @@ export default function ShoppingListView({
               Estimación pendiente
             </div>
             <div className="mt-1 font-mono text-xl font-bold text-emerald-800">
-              {formatEuroEs(detail.totals.estimatedTotal)}
+              {formatEuroEs(liveExpenseBreakdown.totalAmount)}
             </div>
           </div>
 
           <div className="rounded-xl border border-stone-200 bg-white p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              Gasto Común
+              Gasto Común ({liveExpenseBreakdown.sharedItemsCount})
             </div>
             <div className="mt-1 font-mono text-xl font-bold text-stone-900">
-              {formatEuroEs(detail.totals.sharedTotal)}
+              {formatEuroEs(liveExpenseBreakdown.sharedTotal)}
             </div>
+            {liveExpenseBreakdown.participantCount > 1 && (
+              <div className="mt-0.5 font-mono text-[11px] text-stone-500">
+                {formatEuroEs(liveExpenseBreakdown.sharedSharePerMember)} / persona
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl border border-stone-200 bg-white p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              Gasto Personal
+              Gasto Personal ({liveExpenseBreakdown.personalItemsCount})
             </div>
             <div className="mt-1 font-mono text-xl font-bold text-amber-800">
-              {formatEuroEs(detail.totals.personalTotal)}
+              {formatEuroEs(liveExpenseBreakdown.personalTotal)}
             </div>
           </div>
         </div>
+
+        {/* División de gastos del hogar por miembro */}
+        {(liveExpenseBreakdown.byMember.length > 1 ||
+          liveExpenseBreakdown.personalTotal > 0) && (
+          <div className="mt-4 rounded-2xl border border-stone-200 bg-stone-50/80 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                División de gastos del hogar ({liveExpenseBreakdown.participantCount}{' '}
+                {liveExpenseBreakdown.participantCount === 1
+                  ? 'persona'
+                  : 'miembros'}
+                )
+              </h2>
+              <span className="font-mono text-xs text-stone-500">
+                Común ÷ {liveExpenseBreakdown.participantCount} ={' '}
+                <strong className="text-stone-900">
+                  {formatEuroEs(liveExpenseBreakdown.sharedSharePerMember)}
+                </strong>{' '}
+                / persona
+              </span>
+            </div>
+
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {liveExpenseBreakdown.byMember.map((member) => (
+                <div
+                  key={member.userId}
+                  className="rounded-xl border border-stone-200 bg-white p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-stone-900 text-[10px] font-bold text-white">
+                        {member.initials}
+                      </span>
+                      <span className="truncate text-xs font-bold text-stone-900">
+                        {member.displayName}
+                        {member.isCurrentUser ? ' (tú)' : ''}
+                      </span>
+                    </div>
+                    <span className="font-mono text-sm font-bold text-emerald-800">
+                      {formatEuroEs(member.totalWithSharedQuota)}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-1.5 font-mono text-[11px] text-stone-600">
+                    <span>Común: {formatEuroEs(member.sharedQuota)}</span>
+                    <span className="text-amber-800">
+                      Personal ({member.personalItemsCount}):{' '}
+                      {formatEuroEs(member.personalTotal)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </header>
 
       {error && (
@@ -1536,7 +2042,16 @@ export default function ShoppingListView({
       {/* ===================================================================== */}
       {viewMode === 'planning' ? (
         <div className="mt-6 space-y-6">
+          {!detail.canEdit && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+              <strong>Modo Solo lectura:</strong> participas en esta lista como
+              invitado lector. Puedes consultar precios, reparto del hogar y
+              simular escenarios en el optimizador sin modificar los ítems.
+            </div>
+          )}
+
           {/* Panel para añadir ítems duales */}
+          {detail.canEdit && (
           <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1643,6 +2158,21 @@ export default function ShoppingListView({
                   <option value="shared">Común</option>
                   <option value="personal">Personal</option>
                 </select>
+                {itemScope === 'personal' && detail.collaborators.length > 1 && (
+                  <select
+                    aria-label="Asignar gasto personal a"
+                    value={itemAssignedUserId}
+                    onChange={(e) => setItemAssignedUserId(e.target.value)}
+                    className="mt-1.5 w-full rounded-lg border border-amber-300 bg-amber-50/60 px-2 py-1.5 text-xs text-amber-950"
+                  >
+                    {detail.collaborators.map((member) => (
+                      <option key={member.userId} value={member.userId}>
+                        De: {member.displayName}
+                        {member.isCurrentUser ? ' (tú)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div>
@@ -1871,8 +2401,10 @@ export default function ShoppingListView({
               </form>
             )}
           </section>
+          )}
 
           {/* Barra rápida para crear secciones / subsecciones */}
+          {detail.canEdit && (
           <section className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4">
             <form
               onSubmit={(e) => {
@@ -1932,6 +2464,7 @@ export default function ShoppingListView({
               </button>
             </form>
           </section>
+          )}
 
           {/* Árbol de secciones anidadas */}
           <div className="space-y-4">
@@ -1967,6 +2500,9 @@ export default function ShoppingListView({
                         item={item}
                         sectionOptions={sectionOptions}
                         supermarkets={detail.availableSupermarkets}
+                        collaborators={detail.collaborators}
+                        currentUserId={detail.currentUserId}
+                        canEdit={detail.canEdit}
                         busy={busy}
                         onToggleChecked={handleToggleChecked}
                         onPatchItem={handlePatchItem}
@@ -2024,7 +2560,7 @@ export default function ShoppingListView({
               <p className="mt-1 text-sm text-stone-600">
                 No quedan ítems pendientes en esta lista.
               </p>
-              {detail.checkedItems.length > 0 && (
+              {detail.checkedItems.length > 0 && detail.canEdit && (
                 <button
                   type="button"
                   disabled={busy}
@@ -2066,6 +2602,8 @@ export default function ShoppingListView({
                       <SupermarketChecklistRow
                         key={item.id}
                         item={item}
+                        collaborators={detail.collaborators}
+                        canEdit={detail.canEdit}
                         onToggleChecked={handleToggleChecked}
                       />
                     ))}
@@ -2091,6 +2629,8 @@ export default function ShoppingListView({
                       <SupermarketChecklistRow
                         key={item.id}
                         item={item}
+                        collaborators={detail.collaborators}
+                        canEdit={detail.canEdit}
                         onToggleChecked={handleToggleChecked}
                       />
                     ))}
@@ -2111,14 +2651,16 @@ export default function ShoppingListView({
                   {showCheckedDrawer ? '▾' : '▸'} Completados (
                   {detail.checkedItems.length})
                 </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleResetChecked}
-                  className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-50"
-                >
-                  Desmarcar todos
-                </button>
+                {detail.canEdit && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleResetChecked}
+                    className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+                  >
+                    Desmarcar todos
+                  </button>
+                )}
               </div>
 
               {showCheckedDrawer && (
@@ -2127,6 +2669,8 @@ export default function ShoppingListView({
                     <SupermarketChecklistRow
                       key={item.id}
                       item={item}
+                      collaborators={detail.collaborators}
+                      canEdit={detail.canEdit}
                       onToggleChecked={handleToggleChecked}
                     />
                   ))}

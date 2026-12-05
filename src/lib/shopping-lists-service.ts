@@ -9,6 +9,15 @@ import {
   type ServiceDeps,
 } from '@/lib/custom-categories-service';
 import {
+  buildCollaboratorsFromRows,
+  canRoleEditList,
+  computeListItemsExpenseBreakdown,
+  resolveEffectiveListRole,
+  type CollaborationServiceDeps,
+  type HouseholdExpenseBreakdown,
+  type ShoppingListCollaborator,
+} from '@/lib/list-collaboration-service';
+import {
   DEFAULT_POSTAL_CODE,
   formatNetQuantity,
   isValidPostalCode,
@@ -26,7 +35,9 @@ import type {
   ShoppingListItem,
   ShoppingListItemInsert,
   ShoppingListItemUpdate,
+  ShoppingListMember,
   ShoppingListMode,
+  ShoppingListRole,
   ShoppingListSection,
   ShoppingListSectionInsert,
   ShoppingListSectionUpdate,
@@ -91,6 +102,9 @@ export type ShoppingListSummary = {
   id: string;
   userId: string;
   isOwner: boolean;
+  currentUserRole: ShoppingListRole;
+  canEdit: boolean;
+  memberCount: number;
   name: string;
   listMode: ShoppingListMode;
   supermarketId: string | null;
@@ -159,6 +173,7 @@ export type EnrichedShoppingListItem = {
   lockedSupermarket: SupermarketRef | null;
   expenseScope: ExpenseScope;
   assignedToUserId: string | null;
+  effectiveAssignedUserId?: string | null;
   isChecked: boolean;
   sortOrder: number;
   notes: string | null;
@@ -213,7 +228,12 @@ export type ShoppingListTotals = {
 
 export type ShoppingListDetail = {
   list: ShoppingList;
+  currentUserId: string;
   isOwner: boolean;
+  currentUserRole: ShoppingListRole;
+  canEdit: boolean;
+  collaborators: ShoppingListCollaborator[];
+  expenseBreakdown: HouseholdExpenseBreakdown;
   postalCode: string;
   targetSupermarket: SupermarketRef | null;
   targetCategory: { id: string; name: string; colorHex: string } | null;
@@ -565,7 +585,7 @@ export function validateListItemInput(
     quantity_unit: rawUnit as QuantityUnit,
     locked_supermarket_id: lockedSupermarketId,
     expense_scope: rawScope as ExpenseScope,
-    assigned_to_user_id: assignedToUserId,
+    assigned_to_user_id: rawScope === 'personal' ? assignedToUserId : null,
     is_checked: Boolean(input.isChecked),
     sort_order: sortOrder,
     notes,
@@ -1086,6 +1106,46 @@ async function touchShoppingList(
   }
 }
 
+function isRlsForbiddenError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) {
+    return false;
+  }
+  return (
+    error.code === '42501' ||
+    /row-level security|permission denied/i.test(error.message ?? '')
+  );
+}
+
+async function assertUserCanEditAccessibleList(
+  userId: string,
+  list: ShoppingList,
+  deps: ServiceDeps,
+): Promise<void> {
+  if (list.user_id === userId) {
+    return;
+  }
+  const { data, error } = await deps.supabase
+    .from('shopping_list_members')
+    .select('role')
+    .eq('shopping_list_id', list.id)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) {
+    throw new ShoppingListServiceError(
+      `Error verificando permisos de edición en la lista: ${error.message}`,
+      500,
+    );
+  }
+  const role = (data?.role ?? null) as ShoppingListRole | null;
+  if (!canRoleEditList(role)) {
+    throw new ShoppingListServiceError(
+      'Tu rol en esta lista es de solo lectura (viewer).',
+      403,
+    );
+  }
+}
+
 async function fetchAccessibleListOrThrow(
   listId: string,
   deps: ServiceDeps,
@@ -1232,10 +1292,11 @@ export async function listUserShoppingLists(
   const sectionCountByList = new Map<string, number>();
   const totalCountByList = new Map<string, number>();
   const checkedCountByList = new Map<string, number>();
+  const membersByList = new Map<string, Array<{ user_id: string; role: ShoppingListRole }>>();
 
   if (rawLists.length > 0) {
     const listIds = rawLists.map((l) => l.id);
-    const [sectionsRes, itemsRes] = await Promise.all([
+    const [sectionsRes, itemsRes, membersRes] = await Promise.all([
       supabase
         .from('shopping_list_sections')
         .select('id, shopping_list_id')
@@ -1243,6 +1304,10 @@ export async function listUserShoppingLists(
       supabase
         .from('shopping_list_items')
         .select('id, shopping_list_id, is_checked')
+        .in('shopping_list_id', listIds),
+      supabase
+        .from('shopping_list_members')
+        .select('shopping_list_id, user_id, role')
         .in('shopping_list_id', listIds),
     ]);
 
@@ -1264,6 +1329,11 @@ export async function listUserShoppingLists(
         );
       }
     }
+    for (const m of membersRes.data ?? []) {
+      const bucket = membersByList.get(m.shopping_list_id) ?? [];
+      bucket.push({ user_id: m.user_id, role: m.role as ShoppingListRole });
+      membersByList.set(m.shopping_list_id, bucket);
+    }
   }
 
   const lists: ShoppingListSummary[] = rawLists.map((list) => {
@@ -1275,11 +1345,26 @@ export async function listUserShoppingLists(
     const cat = list.custom_category_id
       ? groupById.get(list.custom_category_id) ?? null
       : null;
+    const listMembers = membersByList.get(list.id) ?? [];
+    const currentUserRole =
+      resolveEffectiveListRole({
+        listOwnerId: list.user_id,
+        currentUserId: userId,
+        memberRows: listMembers,
+      }) ?? 'viewer';
+    const nonOwnerMemberIds = new Set(
+      listMembers
+        .filter((m) => m.user_id !== list.user_id)
+        .map((m) => m.user_id),
+    );
 
     return {
       id: list.id,
       userId: list.user_id,
       isOwner: list.user_id === userId,
+      currentUserRole,
+      canEdit: canRoleEditList(currentUserRole),
+      memberCount: 1 + nonOwnerMemberIds.size,
       name: list.name,
       listMode: list.list_mode,
       supermarketId: list.supermarket_id,
@@ -1538,6 +1623,12 @@ export async function createShoppingListSection(
     .single();
 
   if (error || !data) {
+    if (isRlsForbiddenError(error)) {
+      throw new ShoppingListServiceError(
+        'Tu rol en esta lista es de solo lectura (viewer).',
+        403,
+      );
+    }
     throw new ShoppingListServiceError(
       `No se pudo crear la sección: ${error?.message ?? 'respuesta vacía'}`,
       500,
@@ -1637,12 +1728,13 @@ export async function updateShoppingListSection(
 }
 
 export async function deleteShoppingListSection(
-  _userId: string,
+  userId: string,
   listId: string,
   sectionId: string,
   deps: ServiceDeps,
 ): Promise<void> {
-  await fetchAccessibleListOrThrow(listId, deps);
+  const list = await fetchAccessibleListOrThrow(listId, deps);
+  await assertUserCanEditAccessibleList(userId, list, deps);
   if (!isValidUuid(sectionId)) {
     throw new ShoppingListServiceError(
       'Identificador de sección inválido.',
@@ -1659,7 +1751,7 @@ export async function deleteShoppingListSection(
   if (error) {
     throw new ShoppingListServiceError(
       `No se pudo eliminar la sección: ${error.message}`,
-      500,
+      isRlsForbiddenError(error) ? 403 : 500,
     );
   }
 
@@ -1750,6 +1842,10 @@ export async function createShoppingListItem(
     user_id: userId,
     shopping_list_id: listId,
     ...validated,
+    assigned_to_user_id:
+      validated.expense_scope === 'personal'
+        ? validated.assigned_to_user_id ?? userId
+        : null,
     custom_label: snapshotLabel,
   };
 
@@ -1760,6 +1856,12 @@ export async function createShoppingListItem(
     .single();
 
   if (error || !data) {
+    if (isRlsForbiddenError(error)) {
+      throw new ShoppingListServiceError(
+        'Tu rol en esta lista es de solo lectura (viewer).',
+        403,
+      );
+    }
     throw new ShoppingListServiceError(
       `No se pudo añadir el ítem a la lista: ${error?.message ?? 'respuesta vacía'}`,
       500,
@@ -1852,6 +1954,10 @@ export async function updateShoppingListItem(
 
   const updatePayload: ShoppingListItemUpdate = {
     ...merged,
+    assigned_to_user_id:
+      merged.expense_scope === 'personal'
+        ? merged.assigned_to_user_id ?? existing.assigned_to_user_id ?? userId
+        : null,
     custom_label: snapshotLabel,
     updated_at: (deps.now ?? new Date()).toISOString(),
   };
@@ -1882,12 +1988,13 @@ export async function updateShoppingListItem(
 }
 
 export async function deleteShoppingListItem(
-  _userId: string,
+  userId: string,
   listId: string,
   itemId: string,
   deps: ServiceDeps,
 ): Promise<void> {
-  await fetchAccessibleListOrThrow(listId, deps);
+  const list = await fetchAccessibleListOrThrow(listId, deps);
+  await assertUserCanEditAccessibleList(userId, list, deps);
   if (!isValidUuid(itemId)) {
     throw new ShoppingListServiceError('Identificador de ítem inválido.', 400);
   }
@@ -1901,7 +2008,7 @@ export async function deleteShoppingListItem(
   if (error) {
     throw new ShoppingListServiceError(
       `No se pudo eliminar el ítem: ${error.message}`,
-      500,
+      isRlsForbiddenError(error) ? 403 : 500,
     );
   }
 
@@ -1909,11 +2016,12 @@ export async function deleteShoppingListItem(
 }
 
 export async function resetCheckedShoppingListItems(
-  _userId: string,
+  userId: string,
   listId: string,
   deps: ServiceDeps,
 ): Promise<void> {
-  await fetchAccessibleListOrThrow(listId, deps);
+  const list = await fetchAccessibleListOrThrow(listId, deps);
+  await assertUserCanEditAccessibleList(userId, list, deps);
 
   const { error } = await deps.supabase
     .from('shopping_list_items')
@@ -1927,7 +2035,7 @@ export async function resetCheckedShoppingListItems(
   if (error) {
     throw new ShoppingListServiceError(
       `No se pudieron desmarcar los ítems completados: ${error.message}`,
-      500,
+      isRlsForbiddenError(error) ? 403 : 500,
     );
   }
 
@@ -1957,8 +2065,9 @@ export async function fetchShoppingListDetail(
     userId: string;
     listId: string;
     postalCode?: string;
+    currentUserEmail?: string | null;
   },
-  deps: ServiceDeps,
+  deps: CollaborationServiceDeps,
 ): Promise<ShoppingListDetail | null> {
   const { supabase, now = new Date() } = deps;
   const { userId, listId } = params;
@@ -1992,6 +2101,7 @@ export async function fetchShoppingListDetail(
   const [
     sectionsRes,
     itemsRes,
+    membersRes,
     marketsRes,
     zonesRes,
     exclusionsRes,
@@ -2008,6 +2118,11 @@ export async function fetchShoppingListDetail(
       .select('*')
       .eq('shopping_list_id', listId)
       .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('shopping_list_members')
+      .select('*')
+      .eq('shopping_list_id', listId)
       .order('created_at', { ascending: true }),
     supabase.from('supermarkets').select('id, slug, name').order('name'),
     supabase
@@ -2036,6 +2151,24 @@ export async function fetchShoppingListDetail(
 
   const sections = (sectionsRes.data ?? []) as ShoppingListSection[];
   const rawItems = (itemsRes.data ?? []) as ShoppingListItem[];
+  const memberRows = (membersRes.data ?? []) as ShoppingListMember[];
+  const collaborators = await buildCollaboratorsFromRows({
+    list,
+    memberRows,
+    currentUserId: userId,
+    deps: {
+      ...deps,
+      currentUserEmail: params.currentUserEmail ?? deps.currentUserEmail ?? null,
+    },
+  });
+  const currentUserRole =
+    resolveEffectiveListRole({
+      listOwnerId: list.user_id,
+      currentUserId: userId,
+      memberRows,
+    }) ?? 'viewer';
+  const canEdit = canRoleEditList(currentUserRole);
+
   const availableSupermarkets: SupermarketRef[] = (marketsRes.data ?? []).map(
     (m) => ({
       id: m.id,
@@ -2055,15 +2188,18 @@ export async function fetchShoppingListDetail(
   );
   const groupSummaryById = new Map(availableGroups.map((g) => [g.id, g]));
 
-  // Recoger todos los custom_category_id referenciados por ítems de la lista
+  // Recoger todos los custom_category_id referenciados por ítems o cabecera de la lista
+  // (incluye grupos de otros colaboradores autorizados mediante private.can_read_shared_category)
   const referencedCategoryIds = Array.from(
     new Set(
-      rawItems
-        .map((i) => i.custom_category_id)
-        .filter((id): id is string => Boolean(id)),
+      [
+        list.custom_category_id,
+        ...rawItems.map((i) => i.custom_category_id),
+      ].filter((id): id is string => Boolean(id)),
     ),
   );
 
+  const sharedCategoriesById = new Map<string, CustomCategory>();
   const categoryItemsByCategoryId = new Map<string, CustomCategoryItem[]>();
   const allProductIdsSet = new Set<string>();
 
@@ -2074,13 +2210,21 @@ export async function fetchShoppingListDetail(
   }
 
   if (referencedCategoryIds.length > 0) {
-    const { data: catItemRows } = await supabase
-      .from('custom_category_items')
-      .select('*')
-      .eq('user_id', userId)
-      .in('custom_category_id', referencedCategoryIds);
+    const [catsRes, catItemRes] = await Promise.all([
+      supabase
+        .from('custom_categories')
+        .select('*')
+        .in('id', referencedCategoryIds),
+      supabase
+        .from('custom_category_items')
+        .select('*')
+        .in('custom_category_id', referencedCategoryIds),
+    ]);
 
-    for (const row of (catItemRows ?? []) as CustomCategoryItem[]) {
+    for (const cat of (catsRes.data ?? []) as CustomCategory[]) {
+      sharedCategoriesById.set(cat.id, cat);
+    }
+    for (const row of (catItemRes.data ?? []) as CustomCategoryItem[]) {
       const bucket =
         categoryItemsByCategoryId.get(row.custom_category_id) ?? [];
       bucket.push(row);
@@ -2195,6 +2339,7 @@ export async function fetchShoppingListDetail(
     // 1. Ítem de grupo de sustitutos
     if (item.custom_category_id) {
       const groupSummary = groupSummaryById.get(item.custom_category_id) ?? null;
+      const sharedCat = sharedCategoriesById.get(item.custom_category_id) ?? null;
       const groupMeta: CategoryRef | null = groupSummary
         ? {
             id: groupSummary.id,
@@ -2203,7 +2348,15 @@ export async function fetchShoppingListDetail(
             maxPackSize: groupSummary.maxPackSize,
             isNonPerishable: groupSummary.isNonPerishable,
           }
-        : null;
+        : sharedCat
+          ? {
+              id: sharedCat.id,
+              name: sharedCat.name,
+              colorHex: sharedCat.color_hex ?? DEFAULT_CATEGORY_COLOR,
+              maxPackSize: toFiniteNumber(sharedCat.max_pack_size),
+              isNonPerishable: sharedCat.is_non_perishable,
+            }
+          : null;
 
       const rawCatItems =
         categoryItemsByCategoryId.get(item.custom_category_id) ?? [];
@@ -2281,6 +2434,10 @@ export async function fetchShoppingListDetail(
         lockedSupermarket,
         expenseScope: item.expense_scope,
         assignedToUserId: item.assigned_to_user_id,
+        effectiveAssignedUserId:
+          item.expense_scope === 'personal'
+            ? item.assigned_to_user_id ?? item.user_id
+            : null,
         isChecked: item.is_checked,
         sortOrder: item.sort_order,
         notes: item.notes,
@@ -2381,6 +2538,10 @@ export async function fetchShoppingListDetail(
         lockedSupermarket,
         expenseScope: item.expense_scope,
         assignedToUserId: item.assigned_to_user_id,
+        effectiveAssignedUserId:
+          item.expense_scope === 'personal'
+            ? item.assigned_to_user_id ?? item.user_id
+            : null,
         isChecked: item.is_checked,
         sortOrder: item.sort_order,
         notes: item.notes,
@@ -2422,6 +2583,10 @@ export async function fetchShoppingListDetail(
       lockedSupermarket,
       expenseScope: item.expense_scope,
       assignedToUserId: item.assigned_to_user_id,
+      effectiveAssignedUserId:
+        item.expense_scope === 'personal'
+          ? item.assigned_to_user_id ?? item.user_id
+          : null,
       isChecked: item.is_checked,
       sortOrder: item.sort_order,
       notes: item.notes,
@@ -2458,6 +2623,10 @@ export async function fetchShoppingListDetail(
   );
 
   const totals = computeShoppingListTotals(itemsWithBreadcrumbs);
+  const expenseBreakdown = computeListItemsExpenseBreakdown(
+    itemsWithBreadcrumbs,
+    collaborators,
+  );
 
   const targetSupermarket = list.supermarket_id
     ? marketById.get(list.supermarket_id) ?? null
@@ -2465,10 +2634,18 @@ export async function fetchShoppingListDetail(
   const targetGroupSummary = list.custom_category_id
     ? groupSummaryById.get(list.custom_category_id) ?? null
     : null;
+  const targetSharedCat = list.custom_category_id
+    ? sharedCategoriesById.get(list.custom_category_id) ?? null
+    : null;
 
   return {
     list,
+    currentUserId: userId,
     isOwner: list.user_id === userId,
+    currentUserRole,
+    canEdit,
+    collaborators,
+    expenseBreakdown,
     postalCode,
     targetSupermarket,
     targetCategory: targetGroupSummary
@@ -2477,7 +2654,13 @@ export async function fetchShoppingListDetail(
           name: targetGroupSummary.name,
           colorHex: targetGroupSummary.colorHex,
         }
-      : null,
+      : targetSharedCat
+        ? {
+            id: targetSharedCat.id,
+            name: targetSharedCat.name,
+            colorHex: targetSharedCat.color_hex ?? DEFAULT_CATEGORY_COLOR,
+          }
+        : null,
     sections,
     sectionTree,
     unsectionedItems,

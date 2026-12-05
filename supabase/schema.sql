@@ -611,6 +611,30 @@ $$;
 REVOKE ALL ON FUNCTION private.can_edit_list(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION private.can_edit_list(UUID) TO authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION private.can_read_shared_category(target_category_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, private
+STABLE
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.shopping_list_items sli
+    WHERE sli.custom_category_id = target_category_id
+      AND private.can_access_list(sli.shopping_list_id)
+  )
+  OR EXISTS (
+    SELECT 1
+    FROM public.shopping_lists sl
+    WHERE sl.custom_category_id = target_category_id
+      AND private.can_access_list(sl.id)
+  );
+$$;
+
+REVOKE ALL ON FUNCTION private.can_read_shared_category(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.can_read_shared_category(UUID) TO authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.can_access_list(target_list_id UUID)
 RETURNS BOOLEAN
 LANGUAGE sql
@@ -623,6 +647,61 @@ $$;
 
 REVOKE ALL ON FUNCTION public.can_access_list(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.can_access_list(UUID) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.resolve_auth_user_by_email(target_email TEXT)
+RETURNS TABLE (
+  user_id UUID,
+  email TEXT,
+  display_name TEXT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, auth
+STABLE
+AS $$
+  SELECT
+    au.id AS user_id,
+    au.email::TEXT AS email,
+    COALESCE(
+      NULLIF(TRIM(au.raw_user_meta_data->>'full_name'), ''),
+      NULLIF(TRIM(au.raw_user_meta_data->>'name'), ''),
+      SPLIT_PART(au.email::TEXT, '@', 1)
+    ) AS display_name
+  FROM auth.users au
+  WHERE au.email IS NOT NULL
+    AND LOWER(au.email) = LOWER(TRIM(target_email))
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.resolve_auth_user_by_email(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_auth_user_by_email(TEXT) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.resolve_auth_users_brief(target_user_ids UUID[])
+RETURNS TABLE (
+  user_id UUID,
+  email TEXT,
+  display_name TEXT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, auth
+STABLE
+AS $$
+  SELECT
+    au.id AS user_id,
+    au.email::TEXT AS email,
+    COALESCE(
+      NULLIF(TRIM(au.raw_user_meta_data->>'full_name'), ''),
+      NULLIF(TRIM(au.raw_user_meta_data->>'name'), ''),
+      SPLIT_PART(au.email::TEXT, '@', 1)
+    ) AS display_name
+  FROM auth.users au
+  WHERE target_user_ids IS NOT NULL
+    AND au.id = ANY(target_user_ids);
+$$;
+
+REVOKE ALL ON FUNCTION public.resolve_auth_users_brief(UUID[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_auth_users_brief(UUID[]) TO service_role;
 
 ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.custom_categories ENABLE ROW LEVEL SECURITY;
@@ -642,16 +721,54 @@ CREATE POLICY "own_user_profiles" ON public.user_profiles
   WITH CHECK ((select auth.uid()) = user_id);
 
 DROP POLICY IF EXISTS "own_custom_categories" ON public.custom_categories;
-CREATE POLICY "own_custom_categories" ON public.custom_categories
-  FOR ALL TO authenticated
+DROP POLICY IF EXISTS "select_custom_categories" ON public.custom_categories;
+CREATE POLICY "select_custom_categories" ON public.custom_categories
+  FOR SELECT TO authenticated
+  USING (
+    (select auth.uid()) = user_id
+    OR private.can_read_shared_category(id)
+  );
+
+DROP POLICY IF EXISTS "insert_custom_categories" ON public.custom_categories;
+CREATE POLICY "insert_custom_categories" ON public.custom_categories
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "update_custom_categories" ON public.custom_categories;
+CREATE POLICY "update_custom_categories" ON public.custom_categories
+  FOR UPDATE TO authenticated
   USING ((select auth.uid()) = user_id)
   WITH CHECK ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "delete_custom_categories" ON public.custom_categories;
+CREATE POLICY "delete_custom_categories" ON public.custom_categories
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = user_id);
+
 DROP POLICY IF EXISTS "own_custom_category_items" ON public.custom_category_items;
-CREATE POLICY "own_custom_category_items" ON public.custom_category_items
-  FOR ALL TO authenticated
+DROP POLICY IF EXISTS "select_custom_category_items" ON public.custom_category_items;
+CREATE POLICY "select_custom_category_items" ON public.custom_category_items
+  FOR SELECT TO authenticated
+  USING (
+    (select auth.uid()) = user_id
+    OR private.can_read_shared_category(custom_category_id)
+  );
+
+DROP POLICY IF EXISTS "insert_custom_category_items" ON public.custom_category_items;
+CREATE POLICY "insert_custom_category_items" ON public.custom_category_items
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "update_custom_category_items" ON public.custom_category_items;
+CREATE POLICY "update_custom_category_items" ON public.custom_category_items
+  FOR UPDATE TO authenticated
   USING ((select auth.uid()) = user_id)
   WITH CHECK ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "delete_custom_category_items" ON public.custom_category_items;
+CREATE POLICY "delete_custom_category_items" ON public.custom_category_items
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = user_id);
 
 DROP POLICY IF EXISTS "own_exclusions" ON public.user_product_exclusions;
 CREATE POLICY "own_exclusions" ON public.user_product_exclusions
@@ -668,7 +785,10 @@ CREATE POLICY "own_watchlists" ON public.price_watchlists
 DROP POLICY IF EXISTS "select_shopping_lists" ON public.shopping_lists;
 CREATE POLICY "select_shopping_lists" ON public.shopping_lists
   FOR SELECT TO authenticated
-  USING (private.can_access_list(id));
+  USING (
+    (select auth.uid()) = user_id
+    OR private.can_access_list(id)
+  );
 
 DROP POLICY IF EXISTS "insert_shopping_lists" ON public.shopping_lists;
 CREATE POLICY "insert_shopping_lists" ON public.shopping_lists

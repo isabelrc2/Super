@@ -60,7 +60,12 @@ export default async function ShoppingListDetailPage({
   );
 
   const detail = await fetchShoppingListDetail(
-    { userId: user.id, listId: id, postalCode },
+    {
+      userId: user.id,
+      listId: id,
+      postalCode,
+      currentUserEmail: user.email ?? null,
+    },
     { supabase },
   );
 

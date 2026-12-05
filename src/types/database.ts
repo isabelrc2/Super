@@ -825,6 +825,26 @@ export type Database = {
         };
         Returns: boolean;
       };
+      resolve_auth_user_by_email: {
+        Args: {
+          target_email: string;
+        };
+        Returns: Array<{
+          user_id: string;
+          email: string;
+          display_name: string;
+        }>;
+      };
+      resolve_auth_users_brief: {
+        Args: {
+          target_user_ids: string[];
+        };
+        Returns: Array<{
+          user_id: string;
+          email: string;
+          display_name: string;
+        }>;
+      };
     };
     Enums: {
       [_ in never]: never;

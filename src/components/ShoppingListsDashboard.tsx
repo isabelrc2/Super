@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import {
+  COLLABORATOR_ROLE_META,
+} from '@/lib/list-collaboration-service';
+import {
   LIST_MODE_META,
   type ShoppingListsOverview,
   type ShoppingListSummary,
@@ -458,6 +461,24 @@ export default function ShoppingListsDashboard({ initialOverview }: Props) {
                           {list.category.name}
                         </span>
                       )}
+
+                      {list.memberCount > 1 && (
+                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-600/20">
+                          Compartida · {list.memberCount} miembros
+                        </span>
+                      )}
+
+                      {!list.isOwner && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            list.canEdit
+                              ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600/20'
+                              : 'bg-stone-100 text-stone-600 ring-1 ring-stone-300/70'
+                          }`}
+                        >
+                          {COLLABORATOR_ROLE_META[list.currentUserRole].shortLabel}
+                        </span>
+                      )}
                     </div>
 
                     <Link
@@ -517,14 +538,16 @@ export default function ShoppingListsDashboard({ initialOverview }: Props) {
                     </div>
 
                     <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={busyId === list.id}
-                        onClick={() => handleToggleArchive(list)}
-                        className="rounded-lg px-2 py-1 text-[11px] font-semibold text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
-                      >
-                        Archivar
-                      </button>
+                      {list.canEdit && (
+                        <button
+                          type="button"
+                          disabled={busyId === list.id}
+                          onClick={() => handleToggleArchive(list)}
+                          className="rounded-lg px-2 py-1 text-[11px] font-semibold text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+                        >
+                          Archivar
+                        </button>
+                      )}
                       {list.isOwner && (
                         <button
                           type="button"
@@ -569,14 +592,16 @@ export default function ShoppingListsDashboard({ initialOverview }: Props) {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={busyId === list.id}
-                    onClick={() => handleToggleArchive(list)}
-                    className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
-                  >
-                    Restaurar
-                  </button>
+                  {list.canEdit && (
+                    <button
+                      type="button"
+                      disabled={busyId === list.id}
+                      onClick={() => handleToggleArchive(list)}
+                      className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                    >
+                      Restaurar
+                    </button>
+                  )}
                   {list.isOwner && (
                     <button
                       type="button"

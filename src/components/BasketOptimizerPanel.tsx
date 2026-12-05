@@ -11,7 +11,12 @@ import {
   type SingleStoreOption,
   type StoreBasketAllocation,
 } from '@/lib/basket-optimizer';
-import type { QuantityUnit } from '@/lib/supabase';
+import {
+  COLLABORATOR_ROLE_META,
+  computeOptimizerAllocationsExpenseBreakdown,
+  type ShoppingListCollaborator,
+} from '@/lib/list-collaboration-service';
+import type { ExpenseScope, QuantityUnit } from '@/lib/supabase';
 
 type Props = {
   initialData: BasketOptimizationPageData;
@@ -68,20 +73,50 @@ function formatQuantityEs(quantity: number, unit: QuantityUnit): string {
   return `${num} ${unit}`;
 }
 
+function resolveMemberDisplayName(
+  userId: string,
+  collaborators: ShoppingListCollaborator[],
+): string {
+  const found = collaborators.find((c) => c.userId === userId);
+  if (found) {
+    return found.isCurrentUser ? `${found.displayName} (tú)` : found.displayName;
+  }
+  return `Miembro #${userId.slice(0, 4)}`;
+}
+
 function AllocationRow({
   alloc,
   availableSupermarkets,
+  collaborators,
+  canEdit,
   busy,
   onLockSupermarket,
+  onUpdateExpenseScope,
 }: {
   alloc: OptimizedItemAllocation;
   availableSupermarkets: Array<{ id: string; slug: string; name: string }>;
+  collaborators: ShoppingListCollaborator[];
+  canEdit: boolean;
   busy: boolean;
   onLockSupermarket: (
     itemId: string,
     supermarketId: string | null,
   ) => Promise<void>;
+  onUpdateExpenseScope: (
+    itemId: string,
+    expenseScope: ExpenseScope,
+    assignedToUserId: string | null,
+  ) => Promise<void>;
 }) {
+  const personalLabel =
+    alloc.expenseScope === 'personal'
+      ? resolveMemberDisplayName(alloc.assignedToUserId, collaborators)
+      : null;
+  const scopeSelectValue =
+    alloc.expenseScope === 'personal'
+      ? `personal:${alloc.assignedToUserId}`
+      : 'shared';
+
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-stone-200 bg-white p-3.5">
       <div className="min-w-0 flex-1">
@@ -113,7 +148,9 @@ function AllocationRow({
                 : 'bg-stone-100 text-stone-600'
             }`}
           >
-            {alloc.expenseScope === 'personal' ? 'Personal' : 'Común'}
+            {alloc.expenseScope === 'personal'
+              ? `Personal${personalLabel ? ` · ${personalLabel}` : ''}`
+              : 'Común'}
           </span>
           {alloc.lockedSupermarketId && (
             <span className="rounded-full bg-stone-900 px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -151,11 +188,11 @@ function AllocationRow({
           <select
             aria-label={`Bloquear supermercado para ${alloc.displayName}`}
             value={alloc.lockedSupermarketId ?? ''}
-            disabled={busy}
+            disabled={busy || !canEdit}
             onChange={(e) =>
               void onLockSupermarket(alloc.itemId, e.target.value || null)
             }
-            className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-900"
+            className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-900 disabled:opacity-50"
           >
             <option value="">Automático</option>
             {availableSupermarkets.map((m) => (
@@ -164,6 +201,35 @@ function AllocationRow({
               </option>
             ))}
           </select>
+
+          {canEdit && (
+            <select
+              aria-label={`Ámbito de gasto para ${alloc.displayName}`}
+              value={scopeSelectValue}
+              disabled={busy}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === 'shared') {
+                  void onUpdateExpenseScope(alloc.itemId, 'shared', null);
+                } else if (raw.startsWith('personal:')) {
+                  void onUpdateExpenseScope(
+                    alloc.itemId,
+                    'personal',
+                    raw.slice('personal:'.length),
+                  );
+                }
+              }}
+              className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-900 disabled:opacity-50"
+            >
+              <option value="shared">Gasto: Común</option>
+              {collaborators.map((member) => (
+                <option key={member.userId} value={`personal:${member.userId}`}>
+                  Personal · {member.displayName}
+                  {member.isCurrentUser ? ' (tú)' : ''}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
 
@@ -424,9 +490,67 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
     setAppliedSuccess(false);
   }
 
+  async function handleUpdateItemExpenseScope(
+    itemId: string,
+    expenseScope: ExpenseScope,
+    assignedToUserId: string | null,
+  ) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const patchRes = await fetch(`/api/lists/${listId}/items`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          itemId,
+          expenseScope,
+          assignedToUserId,
+        }),
+      });
+      const patchJson = (await patchRes.json()) as { error?: string };
+      if (!patchRes.ok) {
+        throw new Error(
+          patchJson.error ?? 'No se pudo actualizar el ámbito de gasto.',
+        );
+      }
+
+      const params = new URLSearchParams({
+        cp: postalCode,
+        preferFavorites: String(preferFavoritesBias),
+        minSplitSavings: minSplitSavingsEur,
+        maxStores: String(maxStoresPerTrip),
+        cards: loyaltyCards.join(','),
+        preferredStores: preferredSupermarketIds.join(','),
+      });
+      const res = await fetch(
+        `/api/lists/${listId}/optimize?${params.toString()}`,
+        { cache: 'no-store' },
+      );
+      const fresh = (await res.json()) as BasketOptimizationPageData & {
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(fresh.error ?? 'Error recalculando el reparto.');
+      }
+      setData(fresh);
+      setNotice('Ámbito de gasto actualizado y reparto del hogar recalculado.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo actualizar el ámbito de gasto.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // Resolver detalle activo según la tarjeta seleccionada
   let activeTitle = 'Recomendación Inteligente';
   let activeStores: StoreBasketAllocation[] = optimization.recommendedHybrid.stores;
+  let activeAllocations: OptimizedItemAllocation[] =
+    optimization.recommendedHybrid.allocations;
   let activeTotal = optimization.recommendedHybrid.totalPrice;
   let activeWeightKg = optimization.recommendedHybrid.estimatedWeightKg;
   let activeSharedTotal = optimization.recommendedHybrid.sharedTotal;
@@ -442,6 +566,7 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
   if (selectedScenario === 'optimal') {
     activeTitle = 'Ahorro Máximo Multi-Supermercado';
     activeStores = optimization.optimalSplit.stores;
+    activeAllocations = optimization.optimalSplit.allocations;
     activeTotal = optimization.optimalSplit.totalPrice;
     activeWeightKg = optimization.optimalSplit.estimatedWeightKg;
     activeSharedTotal = optimization.optimalSplit.sharedTotal;
@@ -471,6 +596,7 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
           personalSubtotal: found.personalTotal,
         },
       ];
+      activeAllocations = found.allocations;
       activeTotal = found.totalPrice;
       activeWeightKg = found.estimatedWeightKg;
       activeSharedTotal = found.sharedTotal;
@@ -483,6 +609,11 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
       }));
     }
   }
+
+  const activeExpenseBreakdown = computeOptimizerAllocationsExpenseBreakdown(
+    activeAllocations,
+    data.collaborators,
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -506,9 +637,21 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
-              Optimizador de Cesta · CP {postalCode}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
+                Optimizador de Cesta · CP {postalCode}
+              </p>
+              {data.collaborators.length > 1 && (
+                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-600/20">
+                  Hogar · {data.collaborators.length} miembros
+                </span>
+              )}
+              {!data.isOwner && (
+                <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700">
+                  {COLLABORATOR_ROLE_META[data.currentUserRole].shortLabel}
+                </span>
+              )}
+            </div>
             <h1 className="mt-1 font-serif text-3xl font-bold tracking-tight text-stone-950">
               {data.list.name}
             </h1>
@@ -522,7 +665,7 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
             </p>
           </div>
 
-          {lockedItemsCount > 0 && (
+          {lockedItemsCount > 0 && data.canEdit && (
             <button
               type="button"
               disabled={busy}
@@ -534,6 +677,14 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
           )}
         </div>
       </header>
+
+      {!data.canEdit && (
+        <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <strong>Modo Solo lectura:</strong> puedes simular escenarios y
+          revisar el reparto de gastos por miembro, pero solo el propietario o
+          los editores pueden aplicar asignaciones sobre la lista.
+        </div>
+      )}
 
       {error && (
         <div
@@ -779,7 +930,7 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !data.canEdit}
                     onClick={() =>
                       void handleApplyAssignments(
                         optimization.recommendedHybrid.allocations.map((a) => ({
@@ -867,7 +1018,7 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !data.canEdit}
                     onClick={() =>
                       void handleApplyAssignments(
                         optimization.optimalSplit.allocations.map((a) => ({
@@ -953,7 +1104,7 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
                           </button>
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || !data.canEdit}
                             onClick={() =>
                               void handleApplyAssignments(
                                 opt.allocations.map((a) => ({
@@ -1021,7 +1172,7 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
 
                 <button
                   type="button"
-                  disabled={busy || activeAssignments.length === 0}
+                  disabled={busy || !data.canEdit || activeAssignments.length === 0}
                   onClick={() =>
                     void handleApplyAssignments(activeAssignments, activeTitle)
                   }
@@ -1031,6 +1182,80 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
                 </button>
               </div>
             </div>
+
+            {/* División de Gastos del Hogar por Miembro para el escenario activo */}
+            {activeExpenseBreakdown.byMember.length > 0 && (
+              <div className="mt-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-serif text-base font-bold text-stone-950">
+                      División de Gastos del Hogar ({activeTitle})
+                    </h3>
+                    <p className="text-xs text-stone-500">
+                      Gasto común repartido entre{' '}
+                      {activeExpenseBreakdown.participantCount}{' '}
+                      {activeExpenseBreakdown.participantCount === 1
+                        ? 'persona'
+                        : 'miembros'}{' '}
+                      + productos personales de cada uno.
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-stone-50 px-3 py-1.5 font-mono text-xs text-stone-700 ring-1 ring-stone-200">
+                    Cuota común:{' '}
+                    <strong className="text-stone-950">
+                      {formatEuroEs(activeExpenseBreakdown.sharedSharePerMember)}
+                    </strong>{' '}
+                    / persona
+                  </div>
+                </div>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {activeExpenseBreakdown.byMember.map((member) => (
+                    <div
+                      key={member.userId}
+                      className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-900 text-[10px] font-bold text-white">
+                            {member.initials}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-stone-950">
+                              {member.displayName}
+                              {member.isCurrentUser ? ' (tú)' : ''}
+                            </p>
+                            <p className="text-[10px] text-stone-500">
+                              {member.role === 'former_member'
+                                ? 'Antiguo miembro'
+                                : COLLABORATOR_ROLE_META[member.role].shortLabel}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right font-mono">
+                          <div className="text-sm font-bold text-emerald-800">
+                            {formatEuroEs(member.totalWithSharedQuota)}
+                          </div>
+                          <div className="text-[10px] text-stone-500">
+                            Total a aportar
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between border-t border-stone-200/70 pt-2 font-mono text-[11px] text-stone-600">
+                        <span>
+                          Común: {formatEuroEs(member.sharedQuota)}
+                        </span>
+                        <span className="text-amber-800">
+                          Personal ({member.personalItemsCount}):{' '}
+                          {formatEuroEs(member.personalTotal)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="mt-5 space-y-6">
               {activeStores.map((bucket) => (
@@ -1058,8 +1283,16 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
                       </span>
                     </div>
 
-                    <div className="text-right font-mono text-sm font-bold text-stone-950">
-                      Subtotal: {formatEuroEs(bucket.subtotal)}
+                    <div className="text-right font-mono">
+                      <div className="text-sm font-bold text-stone-950">
+                        Subtotal: {formatEuroEs(bucket.subtotal)}
+                      </div>
+                      <div className="text-[11px] text-stone-500">
+                        Común {formatEuroEs(bucket.sharedSubtotal)} · Personal{' '}
+                        <span className="text-amber-800">
+                          {formatEuroEs(bucket.personalSubtotal)}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -1069,8 +1302,11 @@ export default function BasketOptimizerPanel({ initialData }: Props) {
                         key={alloc.itemId}
                         alloc={alloc}
                         availableSupermarkets={availableSupermarkets}
+                        collaborators={data.collaborators}
+                        canEdit={data.canEdit}
                         busy={busy}
                         onLockSupermarket={handleLockSupermarket}
+                        onUpdateExpenseScope={handleUpdateItemExpenseScope}
                       />
                     ))}
                   </div>

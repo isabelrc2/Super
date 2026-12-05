@@ -75,7 +75,12 @@ export async function GET(request: Request, context: RouteContext) {
   try {
     const supabase = await createSupabaseServerClient();
     const detail = await fetchShoppingListDetail(
-      { userId: user.id, listId: id, postalCode: rawCp },
+      {
+        userId: user.id,
+        listId: id,
+        postalCode: rawCp,
+        currentUserEmail: user.email ?? null,
+      },
       { supabase },
     );
 

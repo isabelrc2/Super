@@ -6,6 +6,13 @@ import {
   type ServiceDeps,
 } from '@/lib/custom-categories-service';
 import {
+  buildCollaboratorsFromRows,
+  canRoleEditList,
+  resolveEffectiveListRole,
+  type CollaborationServiceDeps,
+  type ShoppingListCollaborator,
+} from '@/lib/list-collaboration-service';
+import {
   DEFAULT_POSTAL_CODE,
   formatNetQuantity,
   isValidPostalCode,
@@ -28,6 +35,8 @@ import type {
   QuantityUnit,
   ShoppingList,
   ShoppingListItem,
+  ShoppingListMember,
+  ShoppingListRole,
   ShoppingListSection,
   UnitType,
   UserProfile,
@@ -302,12 +311,17 @@ export type OptimizerListItemMeta = {
   sectionBreadcrumb: string | null;
   lockedSupermarketId: string | null;
   expenseScope: ExpenseScope;
+  assignedToUserId: string | null;
   availableSupermarketIds: string[];
 };
 
 export type BasketOptimizationPageData = {
   list: ShoppingList;
+  currentUserId: string;
   isOwner: boolean;
+  currentUserRole: ShoppingListRole;
+  canEdit: boolean;
+  collaborators: ShoppingListCollaborator[];
   postalCode: string;
   availableSupermarkets: SupermarketRef[];
   savedPreferences: OptimizerPreferences;
@@ -1501,6 +1515,13 @@ export async function applyBasketOptimizationAssignment(
     }
   }
 
+  if (sanitized.length > 0 && updatedCount === 0) {
+    throw new ShoppingListServiceError(
+      'No tienes permisos de edición en esta lista o los ítems indicados no existen.',
+      403,
+    );
+  }
+
   if (updatedCount > 0) {
     try {
       await deps.supabase
@@ -1585,9 +1606,10 @@ export async function fetchListOptimizationData(
     userId: string;
     listId: string;
     postalCode?: string;
+    currentUserEmail?: string | null;
     overrides?: Partial<OptimizerPreferences>;
   },
-  deps: ServiceDeps,
+  deps: CollaborationServiceDeps,
 ): Promise<BasketOptimizationPageData | null> {
   const { supabase, now = new Date() } = deps;
   const { userId, listId, overrides } = params;
@@ -1621,6 +1643,7 @@ export async function fetchListOptimizationData(
   const [
     sectionsRes,
     itemsRes,
+    membersRes,
     marketsRes,
     zonesRes,
     exclusionsRes,
@@ -1637,6 +1660,11 @@ export async function fetchListOptimizationData(
       .select('*')
       .eq('shopping_list_id', listId)
       .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('shopping_list_members')
+      .select('*')
+      .eq('shopping_list_id', listId)
       .order('created_at', { ascending: true }),
     supabase.from('supermarkets').select('id, slug, name').order('name'),
     supabase
@@ -1669,6 +1697,23 @@ export async function fetchListOptimizationData(
 
   const sections = (sectionsRes.data ?? []) as ShoppingListSection[];
   const rawItems = (itemsRes.data ?? []) as ShoppingListItem[];
+  const memberRows = (membersRes.data ?? []) as ShoppingListMember[];
+  const collaborators = await buildCollaboratorsFromRows({
+    list,
+    memberRows,
+    currentUserId: userId,
+    deps: {
+      ...deps,
+      currentUserEmail: params.currentUserEmail ?? deps.currentUserEmail ?? null,
+    },
+  });
+  const currentUserRole =
+    resolveEffectiveListRole({
+      listOwnerId: list.user_id,
+      currentUserId: userId,
+      memberRows,
+    }) ?? 'viewer';
+  const canEdit = canRoleEditList(currentUserRole);
   const availableSupermarkets: SupermarketRef[] = (marketsRes.data ?? []).map(
     (m) => ({
       id: m.id,
@@ -1742,12 +1787,10 @@ export async function fetchListOptimizationData(
       supabase
         .from('custom_categories')
         .select('*')
-        .eq('user_id', userId)
         .in('id', referencedCategoryIds),
       supabase
         .from('custom_category_items')
         .select('*')
-        .eq('user_id', userId)
         .in('custom_category_id', referencedCategoryIds),
     ]);
 
@@ -1946,6 +1989,10 @@ export async function fetchListOptimizationData(
           sectionBreadcrumb,
           lockedSupermarketId: item.locked_supermarket_id,
           expenseScope: item.expense_scope,
+          assignedToUserId:
+            item.expense_scope === 'personal'
+              ? item.assigned_to_user_id ?? item.user_id
+              : null,
           availableSupermarketIds: Array.from(
             new Set(
               candidates
@@ -2011,6 +2058,10 @@ export async function fetchListOptimizationData(
           sectionBreadcrumb,
           lockedSupermarketId: item.locked_supermarket_id,
           expenseScope: item.expense_scope,
+          assignedToUserId:
+            item.expense_scope === 'personal'
+              ? item.assigned_to_user_id ?? item.user_id
+              : null,
           availableSupermarketIds: Array.from(
             new Set(
               candidates
@@ -2058,7 +2109,11 @@ export async function fetchListOptimizationData(
 
   return {
     list,
+    currentUserId: userId,
     isOwner: list.user_id === userId,
+    currentUserRole,
+    canEdit,
+    collaborators,
     postalCode,
     availableSupermarkets,
     savedPreferences,

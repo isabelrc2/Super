@@ -1,4 +1,4 @@
-export type SupermarketSlug = 'mercadona' | 'carrefour' | 'dia';
+export type SupermarketSlug = 'mercadona' | 'carrefour' | 'dia' | 'consum';
 export type DataSource = 'direct_internal_api' | 'third_party_aggregator';
 export type UnitType = 'kg' | 'l' | 'ud';
 export type SyncRunStatus = 'running' | 'ok' | 'error';

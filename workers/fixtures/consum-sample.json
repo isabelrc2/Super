@@ -1,0 +1,1604 @@
+{
+  "menu": [
+    {
+      "id": 2811,
+      "name": "Despensa",
+      "level": 1,
+      "subcategories": [
+        {
+          "id": 5298,
+          "name": "Turrones y Dulces",
+          "level": 2
+        },
+        {
+          "id": 1970,
+          "name": "Aperitivos y frutos secos",
+          "level": 2
+        },
+        {
+          "id": 1639,
+          "name": "Arroz, pastas, legumbres",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "id": 1690,
+      "name": "Bebidas",
+      "level": 1,
+      "subcategories": [
+        {
+          "id": 2482,
+          "name": "Aguas",
+          "level": 2
+        },
+        {
+          "id": 1701,
+          "name": "Cavas y sidras",
+          "level": 2
+        },
+        {
+          "id": 1707,
+          "name": "Cervezas",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "id": 1486,
+      "name": "Bazar",
+      "level": 1,
+      "subcategories": [
+        {
+          "id": 5303,
+          "name": "Prepara la Navidad",
+          "level": 2
+        },
+        {
+          "id": 1487,
+          "name": "Promocionales",
+          "level": 2
+        },
+        {
+          "id": 4540,
+          "name": "Libros",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "id": 99999,
+      "name": "Ahora más barato",
+      "level": 1,
+      "subcategories": [
+        {
+          "id": 999992811,
+          "name": "Ofertas en despensa",
+          "level": 2
+        },
+        {
+          "id": 999991690,
+          "name": "Ofertas en bebidas",
+          "level": 2
+        },
+        {
+          "id": 999992812,
+          "name": "Ofertas en frescos",
+          "level": 2
+        }
+      ]
+    }
+  ],
+  "catalogPage": {
+    "totalCount": 9544,
+    "hasMore": true,
+    "products": [
+      {
+        "id": 4667,
+        "productType": 1,
+        "code": "1669",
+        "ean": "8423230065137",
+        "type": "product",
+        "productData": {
+          "name": "Rabanito Bolsa",
+          "brand": {
+            "id": "EL DULZE",
+            "name": "EL DULZE",
+            "url": "el-dulze",
+            "landing": false
+          },
+          "url": "https://tienda.consum.es/es/p/rabanito-bolsa/1669",
+          "imageURL": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1669.jpg?t=20260812080127",
+          "description": "Rabanito Bolsa 250 Gr",
+          "seo": "rabanito-bolsa",
+          "seoTitle": "",
+          "seoDescription": "rabanito-bolsa",
+          "attributeGroups": [
+            {
+              "code": "group.attribute.default",
+              "name": "Información del producto",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": true,
+              "attributes": [
+                {
+                  "code": "hidden.midiadia",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "filter.id.brand.distributor",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "code": "hidden.midiadia",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "1"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "filter.id.brand.distributor",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "0"
+                  ]
+                }
+              ]
+            }
+          ],
+          "format": "",
+          "novelty": false,
+          "featured": false,
+          "sponsored": false,
+          "actions": [],
+          "containAllergensIntolernacies": false,
+          "availability": "1",
+          "temporaryOutOfStock": false
+        },
+        "media": [
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1669_001.jpg?t=20250114091501",
+            "order": 1,
+            "type": "P"
+          },
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1669_002.jpg?t=20250114091502",
+            "order": 2,
+            "type": "P"
+          }
+        ],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 1.3,
+                "centUnitAmount": 5.2
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "",
+          "unitPriceUnitType": "1 Kg",
+          "minimumUnit": 1,
+          "maximumUnit": 49,
+          "intervalUnit": 1
+        },
+        "purchaseData": {
+          "allowComments": false
+        },
+        "categories": [
+          {
+            "id": 2214,
+            "name": "Zanahorias y otras raíces",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 4668,
+        "productType": 2,
+        "code": "1826",
+        "ean": "8437007406337",
+        "type": "product",
+        "productData": {
+          "name": "Nuez Cáscara Granel",
+          "brand": {
+            "id": "",
+            "name": ""
+          },
+          "url": "https://tienda.consum.es/es/p/nuez-cascara-granel/1826",
+          "imageURL": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1826.jpg?t=20260812080127",
+          "description": "Nuez Cáscara Granel",
+          "seo": "nuez-cascara-granel",
+          "seoTitle": "",
+          "seoDescription": "nuez-cascara-granel",
+          "attributeGroups": [
+            {
+              "code": "group.attribute.default",
+              "name": "Información del producto",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": true,
+              "attributes": [
+                {
+                  "code": "filter.id.weight",
+                  "languages": [
+                    {
+                      "values": [
+                        "true"
+                      ]
+                    }
+                  ],
+                  "detailProductImageTopRight": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-weight.png",
+                    "name": "Al peso",
+                    "tooltip": "Venta de productos a peso. El precio que se muestra es aproximado y puede variar en función del tamaño de las piezas y del peso final de las mismas.",
+                    "remarks": "",
+                    "showValue": false,
+                    "colorBackground": "#707070"
+                  },
+                  "widgetProductBottomRight": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-weight.png",
+                    "name": "Al peso",
+                    "tooltip": "Venta de productos a peso. El precio que se muestra es aproximado y puede variar en función del tamaño de las piezas y del peso final de las mismas.",
+                    "remarks": "",
+                    "showValue": false,
+                    "colorBackground": "#707070"
+                  }
+                },
+                {
+                  "code": "hidden.midiadia",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "filter.id.brand.distributor",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "code": "filter.id.weight",
+              "languages": [
+                {
+                  "values": [
+                    "true"
+                  ]
+                }
+              ],
+              "detailProductImageTopRight": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-weight.png",
+                "name": "Al peso",
+                "tooltip": "Venta de productos a peso. El precio que se muestra es aproximado y puede variar en función del tamaño de las piezas y del peso final de las mismas.",
+                "remarks": "",
+                "showValue": false,
+                "colorBackground": "#707070"
+              },
+              "widgetProductBottomRight": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-weight.png",
+                "name": "Al peso",
+                "tooltip": "Venta de productos a peso. El precio que se muestra es aproximado y puede variar en función del tamaño de las piezas y del peso final de las mismas.",
+                "remarks": "",
+                "showValue": false,
+                "colorBackground": "#707070"
+              }
+            },
+            {
+              "code": "hidden.midiadia",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "1"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "filter.id.brand.distributor",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "0"
+                  ]
+                }
+              ]
+            }
+          ],
+          "format": "",
+          "novelty": false,
+          "featured": false,
+          "sponsored": false,
+          "actions": [],
+          "containAllergensIntolernacies": false,
+          "availability": "1",
+          "temporaryOutOfStock": false
+        },
+        "media": [
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1826_001.jpg?t=20200923183530",
+            "order": 1,
+            "type": "P"
+          },
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1826_002.jpg?t=20240822091501",
+            "order": 2,
+            "type": "P"
+          }
+        ],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 6.2,
+                "centUnitAmount": 6.2
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "kg",
+          "unitPriceUnitType": "1 Kg",
+          "minimumUnit": 0.1,
+          "maximumUnit": 10,
+          "intervalUnit": 0.15
+        },
+        "purchaseData": {
+          "allowComments": false
+        },
+        "categories": [
+          {
+            "id": 1991,
+            "name": "Nueces",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 4669,
+        "productType": 3,
+        "code": "1834",
+        "ean": "8429736100006",
+        "type": "product",
+        "productData": {
+          "name": "Ciruela Roja",
+          "brand": {
+            "id": "",
+            "name": ""
+          },
+          "url": "https://tienda.consum.es/es/p/ciruela-roja/1834",
+          "imageURL": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1834.jpg?t=20260901075656",
+          "description": "Ciruela Roja",
+          "seo": "ciruela-roja",
+          "seoTitle": "",
+          "seoDescription": "ciruela-roja",
+          "attributeGroups": [
+            {
+              "code": "group.attribute.default",
+              "name": "Información del producto",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": true,
+              "attributes": [
+                {
+                  "code": "hidden.midiadia",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "filter.id.brand.distributor",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "code": "hidden.midiadia",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "1"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "filter.id.brand.distributor",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "0"
+                  ]
+                }
+              ]
+            }
+          ],
+          "format": "Pieza precio aprox.",
+          "novelty": false,
+          "featured": false,
+          "sponsored": false,
+          "actions": [],
+          "containAllergensIntolernacies": false,
+          "availability": "1",
+          "temporaryOutOfStock": false
+        },
+        "media": [
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1834_001.jpg?t=20260304041501",
+            "order": 1,
+            "type": "P"
+          },
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/1834_002.jpg?t=20260811130005",
+            "order": 2,
+            "type": "P"
+          }
+        ],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 0.37,
+                "centUnitAmount": 3.5
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "",
+          "unitPriceUnitType": "1 Kg",
+          "minimumUnit": 1,
+          "maximumUnit": 49,
+          "intervalUnit": 1
+        },
+        "purchaseData": {
+          "allowComments": false
+        },
+        "categories": [
+          {
+            "id": 2183,
+            "name": "Fruta de temporada",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 4671,
+        "productType": 3,
+        "code": "2139",
+        "ean": "8412276388799",
+        "type": "product",
+        "productData": {
+          "name": "Tomate Canario",
+          "brand": {
+            "id": "",
+            "name": ""
+          },
+          "url": "https://tienda.consum.es/es/p/tomate-canario/2139",
+          "imageURL": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/2139.jpg?t=20260901075659",
+          "description": "Tomate Canario",
+          "seo": "tomate-canario",
+          "seoTitle": "",
+          "seoDescription": "tomate-canario",
+          "attributeGroups": [
+            {
+              "code": "group.attribute.default",
+              "name": "Información del producto",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": true,
+              "attributes": [
+                {
+                  "code": "hidden.midiadia",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "filter.id.brand.distributor",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "code": "hidden.midiadia",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "1"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "filter.id.brand.distributor",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "0"
+                  ]
+                }
+              ]
+            }
+          ],
+          "format": "Pieza precio aprox.",
+          "novelty": false,
+          "featured": false,
+          "sponsored": false,
+          "actions": [],
+          "containAllergensIntolernacies": false,
+          "availability": "1",
+          "temporaryOutOfStock": false
+        },
+        "media": [
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/2139_001.jpg?t=20220607040002",
+            "order": 1,
+            "type": "P"
+          },
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/2139_002.jpg?t=20260714130002",
+            "order": 2,
+            "type": "P"
+          }
+        ],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 0.26,
+                "centUnitAmount": 2.1
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "",
+          "unitPriceUnitType": "1 Kg",
+          "minimumUnit": 1,
+          "maximumUnit": 49,
+          "intervalUnit": 1
+        },
+        "purchaseData": {
+          "allowComments": false
+        },
+        "categories": [
+          {
+            "id": 5228,
+            "name": "Tomates",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 4672,
+        "productType": 3,
+        "code": "2360",
+        "ean": "8426279008950",
+        "type": "product",
+        "productData": {
+          "name": "Manzana Fuji",
+          "brand": {
+            "id": "",
+            "name": ""
+          },
+          "url": "https://tienda.consum.es/es/p/manzana-fuji/2360",
+          "imageURL": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/2360.jpg?t=20260706075543",
+          "description": "Manzana Fuji",
+          "seo": "manzana-fuji",
+          "seoTitle": "",
+          "seoDescription": "manzana-fuji",
+          "attributeGroups": [
+            {
+              "code": "group.attribute.default",
+              "name": "Información del producto",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": true,
+              "attributes": [
+                {
+                  "code": "hidden.midiadia",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "filter.id.brand.distributor",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "code": "hidden.midiadia",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "1"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "filter.id.brand.distributor",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "0"
+                  ]
+                }
+              ]
+            }
+          ],
+          "format": "Pieza precio aprox.",
+          "novelty": false,
+          "featured": false,
+          "sponsored": false,
+          "actions": [],
+          "containAllergensIntolernacies": false,
+          "availability": "1",
+          "temporaryOutOfStock": false
+        },
+        "media": [
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/2360_001.jpg?t=20220607040002",
+            "order": 1,
+            "type": "P"
+          },
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/2360_002.jpg?t=20260310041501",
+            "order": 2,
+            "type": "P"
+          }
+        ],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 0.61,
+                "centUnitAmount": 2.45
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "",
+          "unitPriceUnitType": "1 Kg",
+          "minimumUnit": 1,
+          "maximumUnit": 49,
+          "intervalUnit": 1
+        },
+        "purchaseData": {
+          "allowComments": false
+        },
+        "categories": [
+          {
+            "id": 2182,
+            "name": "Manzana, pera y uva",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 4673,
+        "productType": 3,
+        "code": "3020",
+        "ean": "8437004123718",
+        "type": "product",
+        "productData": {
+          "name": "Pimiento Verde",
+          "brand": {
+            "id": "",
+            "name": ""
+          },
+          "url": "https://tienda.consum.es/es/p/pimiento-verde/3020",
+          "imageURL": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/3020.jpg?t=20260901075701",
+          "description": "Pimiento Verde",
+          "seo": "pimiento-verde",
+          "seoTitle": "",
+          "seoDescription": "pimiento-verde",
+          "attributeGroups": [
+            {
+              "code": "group.attribute.default",
+              "name": "Información del producto",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": true,
+              "attributes": [
+                {
+                  "code": "hidden.midiadia",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "filter.id.brand.distributor",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "code": "hidden.midiadia",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "1"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "filter.id.brand.distributor",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "0"
+                  ]
+                }
+              ]
+            }
+          ],
+          "format": "Pieza precio aprox.",
+          "novelty": false,
+          "featured": false,
+          "sponsored": false,
+          "actions": [],
+          "containAllergensIntolernacies": false,
+          "availability": "1",
+          "temporaryOutOfStock": false
+        },
+        "media": [
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/3020_001.jpg?t=20220607040002",
+            "order": 1,
+            "type": "P"
+          },
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/3020_002.jpg?t=20220607040002",
+            "order": 2,
+            "type": "P"
+          }
+        ],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 0.75,
+                "centUnitAmount": 2.79
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "",
+          "unitPriceUnitType": "1 Kg",
+          "minimumUnit": 1,
+          "maximumUnit": 49,
+          "intervalUnit": 1
+        },
+        "purchaseData": {
+          "allowComments": false
+        },
+        "categories": [
+          {
+            "id": 2211,
+            "name": "Pepino y pimiento",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 4733,
+        "productType": 1,
+        "code": "143263",
+        "ean": "8434702004295",
+        "type": "product",
+        "productData": {
+          "name": "Croquetas de Cocido Casero con Jamón",
+          "brand": {
+            "id": "LA COCINERA",
+            "name": "LA COCINERA",
+            "url": "la-cocinera",
+            "landing": false
+          },
+          "url": "https://tienda.consum.es/es/p/croquetas-de-cocido-casero-con-jamon/143263",
+          "imageURL": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/143263.jpg?t=20260827095207",
+          "description": "Croquetas de Cocido Casero con Jamón 500 Gr",
+          "seo": "croquetas-de-cocido-casero-con-jamon",
+          "seoTitle": "",
+          "seoDescription": "croquetas-de-cocido-casero-con-jamon",
+          "attributeGroups": [
+            {
+              "code": "group.attribute.default",
+              "name": "Información del producto",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": true,
+              "attributes": [
+                {
+                  "code": "hidden.midiadia",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "filter.id.brand.distributor",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "code": "hidden.midiadia",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "1"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "filter.id.brand.distributor",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "0"
+                  ]
+                }
+              ]
+            }
+          ],
+          "format": "",
+          "novelty": false,
+          "featured": false,
+          "sponsored": false,
+          "actions": [],
+          "containAllergensIntolernacies": false,
+          "availability": "1",
+          "temporaryOutOfStock": false
+        },
+        "media": [
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/143263_001.jpg?t=20240316040001",
+            "order": 1,
+            "type": "P"
+          },
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/143263_002.jpg?t=20240316040001",
+            "order": 2,
+            "type": "P"
+          }
+        ],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 4.99,
+                "centUnitAmount": 9.98
+              }
+            },
+            {
+              "id": "OFFER_PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 3.99,
+                "centUnitAmount": 7.98
+              }
+            }
+          ],
+          "taxPercentage": 10,
+          "priceUnitType": "",
+          "unitPriceUnitType": "1 Kg",
+          "minimumUnit": 1,
+          "maximumUnit": 20,
+          "intervalUnit": 1
+        },
+        "purchaseData": {
+          "allowComments": false
+        },
+        "categories": [
+          {
+            "id": 1794,
+            "name": "Croquetas y empanadillas",
+            "type": 0
+          },
+          {
+            "id": 999991783,
+            "name": "Ofertas en congelados y helados",
+            "type": 1
+          }
+        ],
+        "offers": [
+          {
+            "id": 13685208,
+            "from": "2026-11-18T23:00:00.000Z",
+            "to": "2026-12-16T22:59:00.000Z",
+            "minDescription": "Ahora ",
+            "shortDescription": "Ahora más barato",
+            "longDescription": "Ahora más barato",
+            "image": "https://cdn-consum.aktiosdigitalservices.com/assets/promotion/es/oferta-inmediato.png",
+            "promotionId": 454402201,
+            "promotionType": 1,
+            "inmediate": true,
+            "applicationTargetType": 1,
+            "applicationActionType": 2,
+            "visiblePromotionWidget": false,
+            "visibleValidate": false,
+            "visibleProductWidget": true,
+            "amount": 3.99,
+            "pictoType": "default",
+            "scopeUsageType": 3,
+            "minimumImport": 0
+          }
+        ],
+        "coupons": []
+      },
+      {
+        "id": 4739,
+        "productType": 1,
+        "code": "151399",
+        "ean": "8410537200422",
+        "type": "product",
+        "productData": {
+          "name": "Vino Tinto Crianza D.O. Rioja",
+          "brand": {
+            "id": "EL COTO",
+            "name": "EL COTO",
+            "url": "el-coto",
+            "landing": false
+          },
+          "url": "https://tienda.consum.es/es/p/vino-tinto-crianza-do-rioja/151399",
+          "imageURL": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/151399.jpg?t=20260827095210",
+          "description": "Vino Tinto Crianza D.O. Rioja 0,75 L",
+          "seo": "vino-tinto-crianza-do-rioja",
+          "seoTitle": "",
+          "seoDescription": "vino-tinto-crianza-do-rioja",
+          "attributeGroups": [
+            {
+              "code": "group.attribute.cellar",
+              "name": "Nota de cata",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": false,
+              "attributes": [
+                {
+                  "code": "filter.text.wine-region",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "D.O Rioja"
+                      ]
+                    }
+                  ],
+                  "detailProductBottom": {
+                    "image": "",
+                    "name": "",
+                    "tooltip": "",
+                    "remarks": "",
+                    "showValue": true,
+                    "colorBackground": ""
+                  }
+                },
+                {
+                  "code": "wine-type.text",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "Tintos"
+                      ]
+                    }
+                  ],
+                  "detailProductBottom": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-glass.svg",
+                    "name": "",
+                    "tooltip": "",
+                    "remarks": "",
+                    "showValue": true,
+                    "colorBackground": ""
+                  }
+                },
+                {
+                  "code": "wine-breeding.text",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "0,75L"
+                      ]
+                    }
+                  ],
+                  "detailProductBottom": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-barrel.svg",
+                    "name": "",
+                    "tooltip": "",
+                    "remarks": "",
+                    "showValue": true,
+                    "colorBackground": ""
+                  }
+                },
+                {
+                  "code": "filter.text.wine-grape",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "Tempranillo"
+                      ]
+                    }
+                  ],
+                  "detailProductBottom": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-grapes.svg",
+                    "name": "",
+                    "tooltip": "",
+                    "remarks": "",
+                    "showValue": true,
+                    "colorBackground": ""
+                  }
+                },
+                {
+                  "code": "wine-visual.text",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "Cereza brillante limpio con borde granate"
+                      ]
+                    }
+                  ],
+                  "detailProductBottom": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-eye-slash.svg",
+                    "name": "",
+                    "tooltip": "",
+                    "remarks": "",
+                    "showValue": true,
+                    "colorBackground": ""
+                  }
+                },
+                {
+                  "code": "wine-smell.text",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "Fruta, vainilla y roble tostado"
+                      ]
+                    }
+                  ],
+                  "detailProductBottom": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-scent.svg",
+                    "name": "",
+                    "tooltip": "",
+                    "remarks": "",
+                    "showValue": true,
+                    "colorBackground": ""
+                  }
+                },
+                {
+                  "code": "wine-taste.text",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "Sedoso y persistente"
+                      ]
+                    }
+                  ],
+                  "detailProductBottom": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-taste.svg",
+                    "name": "",
+                    "tooltip": "",
+                    "remarks": "",
+                    "showValue": true,
+                    "colorBackground": ""
+                  }
+                },
+                {
+                  "code": "filter.text.wine-pairing",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "Embutido, Quesos, Pescados y Carnes"
+                      ]
+                    }
+                  ],
+                  "detailProductBottom": {
+                    "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-food.svg",
+                    "name": "",
+                    "tooltip": "",
+                    "remarks": "",
+                    "showValue": true,
+                    "colorBackground": ""
+                  }
+                },
+                {
+                  "code": "wine-format.text",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        "0,75L"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "wine-pairing.text",
+                  "languages": [
+                    {
+                      "lang": "es",
+                      "values": [
+                        ""
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "group.attribute.default",
+              "name": "Información del producto",
+              "tooltip": "",
+              "visibility": true,
+              "infoProduct": true,
+              "attributes": [
+                {
+                  "code": "hidden.midiadia",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "code": "filter.id.brand.distributor",
+                  "languages": [
+                    {
+                      "lang": "00",
+                      "values": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "code": "filter.text.wine-region",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "D.O Rioja"
+                  ]
+                }
+              ],
+              "detailProductBottom": {
+                "image": "",
+                "name": "",
+                "tooltip": "",
+                "remarks": "",
+                "showValue": true,
+                "colorBackground": ""
+              }
+            },
+            {
+              "code": "wine-type.text",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "Tintos"
+                  ]
+                }
+              ],
+              "detailProductBottom": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-glass.svg",
+                "name": "",
+                "tooltip": "",
+                "remarks": "",
+                "showValue": true,
+                "colorBackground": ""
+              }
+            },
+            {
+              "code": "wine-breeding.text",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "0,75L"
+                  ]
+                }
+              ],
+              "detailProductBottom": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-barrel.svg",
+                "name": "",
+                "tooltip": "",
+                "remarks": "",
+                "showValue": true,
+                "colorBackground": ""
+              }
+            },
+            {
+              "code": "filter.text.wine-grape",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "Tempranillo"
+                  ]
+                }
+              ],
+              "detailProductBottom": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-grapes.svg",
+                "name": "",
+                "tooltip": "",
+                "remarks": "",
+                "showValue": true,
+                "colorBackground": ""
+              }
+            },
+            {
+              "code": "wine-visual.text",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "Cereza brillante limpio con borde granate"
+                  ]
+                }
+              ],
+              "detailProductBottom": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-eye-slash.svg",
+                "name": "",
+                "tooltip": "",
+                "remarks": "",
+                "showValue": true,
+                "colorBackground": ""
+              }
+            },
+            {
+              "code": "wine-smell.text",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "Fruta, vainilla y roble tostado"
+                  ]
+                }
+              ],
+              "detailProductBottom": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-scent.svg",
+                "name": "",
+                "tooltip": "",
+                "remarks": "",
+                "showValue": true,
+                "colorBackground": ""
+              }
+            },
+            {
+              "code": "wine-taste.text",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "Sedoso y persistente"
+                  ]
+                }
+              ],
+              "detailProductBottom": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-taste.svg",
+                "name": "",
+                "tooltip": "",
+                "remarks": "",
+                "showValue": true,
+                "colorBackground": ""
+              }
+            },
+            {
+              "code": "filter.text.wine-pairing",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "Embutido, Quesos, Pescados y Carnes"
+                  ]
+                }
+              ],
+              "detailProductBottom": {
+                "image": "https://cdn-consum.aktiosdigitalservices.com/assets/product/es/icon-food.svg",
+                "name": "",
+                "tooltip": "",
+                "remarks": "",
+                "showValue": true,
+                "colorBackground": ""
+              }
+            },
+            {
+              "code": "hidden.midiadia",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "1"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "filter.id.brand.distributor",
+              "languages": [
+                {
+                  "lang": "00",
+                  "values": [
+                    "0"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "wine-format.text",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    "0,75L"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "wine-pairing.text",
+              "languages": [
+                {
+                  "lang": "es",
+                  "values": [
+                    ""
+                  ]
+                }
+              ]
+            }
+          ],
+          "format": "",
+          "novelty": false,
+          "featured": false,
+          "sponsored": false,
+          "actions": [],
+          "containAllergensIntolernacies": false,
+          "availability": "1",
+          "temporaryOutOfStock": false
+        },
+        "media": [
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/151399_001.jpg?t=20220319040005",
+            "order": 1,
+            "type": "P"
+          },
+          {
+            "url": "https://cdn-consum.aktiosdigitalservices.com/tol/consum/media/product/img/300x300/151399_002.jpg?t=20220319040005",
+            "order": 2,
+            "type": "P"
+          }
+        ],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 6.55,
+                "centUnitAmount": 8.73
+              }
+            },
+            {
+              "id": "OFFER_PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 5.95,
+                "centUnitAmount": 7.93
+              }
+            }
+          ],
+          "taxPercentage": 21,
+          "priceUnitType": "",
+          "unitPriceUnitType": "1 L",
+          "minimumUnit": 1,
+          "maximumUnit": 12,
+          "intervalUnit": 1
+        },
+        "purchaseData": {
+          "allowComments": false
+        },
+        "categories": [
+          {
+            "id": 1768,
+            "name": "Tinto DO Rioja",
+            "type": 0
+          },
+          {
+            "id": 1744,
+            "name": "Vinos",
+            "type": 0
+          },
+          {
+            "id": 999991690,
+            "name": "Ofertas en bebidas",
+            "type": 1
+          }
+        ],
+        "offers": [
+          {
+            "id": 13685343,
+            "from": "2026-11-18T23:00:00.000Z",
+            "to": "2027-01-06T22:59:00.000Z",
+            "minDescription": "Ahora ",
+            "shortDescription": "Ahora más barato",
+            "longDescription": "Ahora más barato",
+            "image": "https://cdn-consum.aktiosdigitalservices.com/assets/promotion/es/oferta-inmediato.png",
+            "promotionId": 454402373,
+            "promotionType": 1,
+            "inmediate": true,
+            "applicationTargetType": 1,
+            "applicationActionType": 2,
+            "visiblePromotionWidget": false,
+            "visibleValidate": false,
+            "visibleProductWidget": true,
+            "amount": 5.95,
+            "pictoType": "default",
+            "scopeUsageType": 3,
+            "minimumImport": 0
+          }
+        ],
+        "coupons": []
+      }
+    ]
+  }
+}

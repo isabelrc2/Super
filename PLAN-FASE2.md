@@ -114,9 +114,9 @@ Añadir un tercer supermercado real con API REST limpia y códigos EAN consisten
   - Añadir script `"sync:consum": "tsx workers/sync-consum.ts"`.
 
 ### Criterios de aceptación
-- [ ] Migración `003_add_consum.sql` aplicada en Supabase.
-- [ ] Tests de `sync-consum.test.ts` en verde.
-- [ ] Ingesta real de Consum completada con registro `ok` en `sync_runs` y códigos `ean` poblados.
+- [x] Migración `003_add_consum.sql` aplicada en Supabase.
+- [x] Tests de `sync-consum.test.ts` en verde.
+- [x] Ingesta real de Consum completada con registro `ok` en `sync_runs` y códigos `ean` poblados.
 
 ---
 

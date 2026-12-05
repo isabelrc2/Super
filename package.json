@@ -12,6 +12,7 @@
     "verify:supabase": "tsx --env-file-if-exists=.env.local workers/verify-supabase.ts",
     "sync:mercadona": "tsx --env-file-if-exists=.env.local workers/sync-mercadona.ts",
     "sync:dia": "tsx --env-file-if-exists=.env.local workers/sync-dia.ts",
+    "sync:consum": "tsx --env-file-if-exists=.env.local workers/sync-consum.ts",
     "cleanup:mocks": "tsx --env-file-if-exists=.env.local workers/cleanup-mocks.ts",
     "audit:normalizer": "tsx --env-file-if-exists=.env.local workers/audit-normalizer.ts",
     "sync:aggregator": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts",

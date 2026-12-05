@@ -109,7 +109,14 @@ export function resolveReferencePricing(
     };
   }
 
-  if (normalized === 'dc' || normalized === 'dz' || normalized === 'docena') {
+  if (
+    normalized === 'dc' ||
+    normalized === '1 dc' ||
+    normalized === 'dz' ||
+    normalized === '1 dz' ||
+    normalized === 'docena' ||
+    normalized === '1 docena'
+  ) {
     return {
       unitType: 'ud',
       officialUnitPrice: refPrice !== null ? round4(refPrice / 12) : null,

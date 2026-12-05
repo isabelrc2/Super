@@ -271,6 +271,31 @@ describe('normalizeRawProduct', () => {
     expect(diaLavado?.unit_type).toBeNull();
     expect(diaLavado?.unit_price).toBeNull();
     expect(diaLavado?.unrecognizedReferenceFormat).toBe('LAVADO');
+
+    const consumUnit = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      supermarketSlug: 'consum',
+      name: 'Rabanito Bolsa 250 Gr',
+      price: 1.3,
+      referencePrice: 5.2,
+      referenceFormat: '1 Kg',
+      packSizeText: null,
+    });
+    expect(consumUnit?.unit_type).toBe('kg');
+    expect(consumUnit?.unit_price).toBe(5.2);
+
+    const consumLv = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      supermarketSlug: 'consum',
+      name: 'Detergente líquido 45 lavados',
+      price: 4.5,
+      referencePrice: 0.1,
+      referenceFormat: '1 Lv',
+      packSizeText: null,
+    });
+    expect(consumLv?.unit_type).toBeNull();
+    expect(consumLv?.unit_price).toBeNull();
+    expect(consumLv?.unrecognizedReferenceFormat).toBe('1 Lv');
   });
 });
 

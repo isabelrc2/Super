@@ -1,11 +1,18 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 8).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 en curso — cierre del Sprint 9).
 
 ## Convenciones de esquema para Fase 2 (Sprints 7–11)
 - La tabla de catálogo creada en Fase 1 es `public.supermarket_products` (equivalente a `products` en la redacción abreviada de `PLAN-FASE2.md`), con clave única `(supermarket_id, external_sku)`, columna de EAN `ean_barcode` (indexada en `idx_products_ean`) y columna `brand` (añadida en `002_sync_runs_and_ean.sql`).
 - Los conectores nuevos (`sync-dia.ts`, `sync-consum.ts`) deben emitir `RawSupermarketProduct[]` (`workers/lib/types.ts`) y persistir exclusivamente a través de `ingestProducts()` (`workers/lib/ingest.ts`), respetando la ventana diferencial de 24 h, el circuit breaker y el registro en `sync_runs`.
 - Los scripts CLI deben aceptar `--cp=28010` (y mantener `--postal-code=28010` por compatibilidad).
+
+## Resuelto en Sprint 9 (Fase 2)
+- Creada migración `supabase/migrations/003_add_consum.sql` (y sincronizado `supabase/schema.sql`), aplicada en Supabase como `add_consum` para registrar `consum` (`direct_internal_api`).
+- Actualizados `src/types/database.ts`, `src/lib/search-service.ts` y `src/components/PriceComparator.tsx` (badge ámbar para Consum y rejilla de frescura de 4 columnas) + añadida marca blanca `consum` y soporte para prefijo `1 ` (`1 Kg`, `1 L`, `1 U`, `1 Dc`, `1 Docena`) en `src/lib/normalizer.ts` y `workers/lib/ingest.ts`.
+- Creado motor genérico TOL reutilizable `workers/lib/tol-connector.ts` (listo para añadir BM Supermercados con solo configurar URL y `X-TOL-ZONE`), *fixture* real `workers/fixtures/consum-sample.json`, conector `workers/sync-consum.ts` (`"sync:consum"` en `package.json`, prioridad `OFFER_PRICE` sobre `PRICE`, exclusión de `1486` Bazar y `99999` Ahora más barato, *jitter* `300–500 ms`, *backoff* 3x) y tests `workers/sync-consum.test.ts` (**`98/98` tests en verde**, `npm run typecheck` OK y `npm run build` OK).
+- Ingesta completa de Consum (`npm run sync:consum -- --cp=28010`, `87` subcategorías en 1m 52s): **`9.319` productos únicos reales** con `status = 'ok'` en `sync_runs` y **`9.249` códigos EAN limpios (`99,25 %`)**.
+- Auditoría global a 3 bandas (`npm run audit:normalizer`): **`19.212 / 19.388` (`99,09 %`)** con `unit_price` y unidad base válidos (`consum: 98,61 %`, `dia: 99,22 %`, `mercadona: 99,95 %`, `carrefour: 100 %`).
 
 ## Resuelto en Sprint 8 (Fase 2)
 - Guardados *fixtures* reales de Dia en `workers/fixtures/dia-categories.json` (`/api/v1/common-aggregator/menu-data`) y `workers/fixtures/dia-products.json` (`/api/v1/plp-back/reduced/...`, descartando `plp-insight/initial_analytics` porque omitía precio de referencia/imagen y eliminaba comas decimales).

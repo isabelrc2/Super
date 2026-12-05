@@ -269,6 +269,12 @@ describe('normalizeSearchText', () => {
     expect(normalizeSearchText('menu del dia')).toBe('menu del dia');
     expect(normalizeSearchText('crema de dia')).toBe('crema de dia');
   });
+
+  it('elimina la marca blanca Consum', () => {
+    expect(normalizeSearchText('Leche Entera Consum 1 L')).toBe(
+      'leche entera 1 l',
+    );
+  });
 });
 
 describe('resolveUnitPrice', () => {
@@ -321,6 +327,9 @@ describe('normalizeUnitType', () => {
     expect(normalizeUnitType('KILO')).toBe('kg');
     expect(normalizeUnitType('LITRO')).toBe('l');
     expect(normalizeUnitType('UNIDAD')).toBe('ud');
+    expect(normalizeUnitType('1 Kg')).toBe('kg');
+    expect(normalizeUnitType('1 L')).toBe('l');
+    expect(normalizeUnitType('1 U')).toBe('ud');
   });
 
   it('devuelve null para formatos desconocidos o vacíos', () => {

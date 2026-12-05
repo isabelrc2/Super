@@ -17,6 +17,7 @@ export const WHITE_LABEL_BRANDS = [
   'hacendado',
   'carrefour',
   'deliplus',
+  'consum',
   'dia',
 ] as const;
 
@@ -190,7 +191,7 @@ const UNITS_REGEX = new RegExp(
 );
 const THOUSANDS_DOT_REGEX = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
 const NON_DIA_WHITE_LABEL_REGEX =
-  /\b(?:el\s+mercado|bosque\s+verde|hacendado|carrefour|deliplus)\b/g;
+  /\b(?:el\s+mercado|bosque\s+verde|hacendado|carrefour|deliplus|consum)\b/g;
 const DIA_BRAND_OR_PHRASE_REGEX = /\b(del|de|al|cada)\s+dia\b|\bdia\b/g;
 
 export function stripAccents(value: string): string {
@@ -319,7 +320,13 @@ export function normalizeUnitType(
     return null;
   }
 
-  switch (format.trim().toLowerCase().replace(/\.+$/, '')) {
+  switch (
+    format
+      .trim()
+      .toLowerCase()
+      .replace(/\.+$/, '')
+      .replace(/^1\s+/, '')
+  ) {
     case 'kg':
     case 'kilo':
     case 'kilos':
@@ -334,6 +341,7 @@ export function normalizeUnitType(
       return 'l';
     case 'ud':
     case 'uds':
+    case 'u':
     case 'unid':
     case 'unidad':
     case 'unidades':

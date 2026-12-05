@@ -1,17 +1,27 @@
 'use client';
 
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import {
+  QUALITY_TIER_META,
+  type UserComparatorContext,
+  type UserComparatorGroupRef,
+} from '@/lib/custom-categories-service';
 import type {
   FreshnessItem,
   SearchCanonicalGroup,
   SearchProductItem,
   SearchResponse,
 } from '@/lib/search-service';
+import type { QualityTier } from '@/lib/supabase';
 
 type Props = {
   initialData: SearchResponse;
   supabaseConfigured: boolean;
   initialError?: string | null;
+  isAuthenticated?: boolean;
+  initialUserContext?: UserComparatorContext;
 };
 
 const QUICK_QUERIES = [
@@ -171,13 +181,39 @@ export default function PriceComparator({
   initialData,
   supabaseConfigured,
   initialError = null,
+  isAuthenticated = false,
+  initialUserContext,
 }: Props) {
+  const router = useRouter();
   const [postalCode, setPostalCode] = useState(initialData.postalCode);
   const [query, setQuery] = useState(initialData.query);
   const [data, setData] = useState<SearchResponse>(initialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [onlyMultiStore, setOnlyMultiStore] = useState(false);
+
+  // Estado personal (autenticación progresiva)
+  const [userGroups, setUserGroups] = useState<UserComparatorGroupRef[]>(
+    initialUserContext?.groups ?? [],
+  );
+  const [watchedIds, setWatchedIds] = useState<Set<string>>(
+    () => new Set(initialUserContext?.watchedProductIds ?? []),
+  );
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(
+    () => new Set(initialUserContext?.excludedProductIds ?? []),
+  );
+  const [showExcluded, setShowExcluded] = useState(false);
+  const [selectedGroupFilterId, setSelectedGroupFilterId] = useState('');
+  const [groupPickerProductId, setGroupPickerProductId] = useState<
+    string | null
+  >(null);
+  const [pickerTier, setPickerTier] = useState<QualityTier>(2);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [actionBusyKey, setActionBusyKey] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{
+    message: string;
+    undoProductId?: string;
+  } | null>(null);
 
   const isFirstRender = useRef(true);
   const cpValid = /^\d{5}$/.test(postalCode.trim());
@@ -237,10 +273,325 @@ export default function PriceComparator({
     };
   }, [query, postalCode, cpValid, supabaseConfigured]);
 
-  const visibleGroups: SearchCanonicalGroup[] = onlyMultiStore
-    ? data.groups.filter((g) => g.supermarketCount >= 2)
-    : data.groups;
+  const selectedGroupFilter = selectedGroupFilterId
+    ? userGroups.find((g) => g.id === selectedGroupFilterId) ?? null
+    : null;
+  const selectedGroupProductIds = selectedGroupFilter
+    ? new Set(selectedGroupFilter.productIds)
+    : null;
+
+  const excludedInResultsCount = data.results.filter((r) =>
+    excludedIds.has(r.id),
+  ).length;
+
+  const filteredGroups: SearchCanonicalGroup[] = data.groups
+    .map((group) => {
+      const offers = group.offers.filter((offer) => {
+        if (!showExcluded && excludedIds.has(offer.id)) {
+          return false;
+        }
+        if (selectedGroupProductIds && !selectedGroupProductIds.has(offer.id)) {
+          return false;
+        }
+        return true;
+      });
+      return { ...group, offers };
+    })
+    .filter((group) => {
+      if (group.offers.length === 0) {
+        return false;
+      }
+      if (onlyMultiStore && group.supermarketCount < 2) {
+        return false;
+      }
+      return true;
+    });
+
+  const visibleGroups: SearchCanonicalGroup[] = filteredGroups;
   const staleCount = data.results.filter((r) => r.isStale).length;
+
+  function redirectToLogin() {
+    router.push('/login?next=/');
+  }
+
+  async function handleToggleWatch(productId: string) {
+    if (!isAuthenticated) {
+      redirectToLogin();
+      return;
+    }
+
+    const currentlyWatched = watchedIds.has(productId);
+    setActionBusyKey(`watch:${productId}`);
+    setError(null);
+    setActionFeedback(null);
+
+    try {
+      const response = currentlyWatched
+        ? await fetch(
+            `/api/watchlists?productId=${encodeURIComponent(productId)}`,
+            { method: 'DELETE' },
+          )
+        : await fetch('/api/watchlists', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productId }),
+          });
+
+      if (response.status === 401) {
+        redirectToLogin();
+        return;
+      }
+
+      const json = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(
+          json.error ?? 'No se pudo actualizar el seguimiento de precio.',
+        );
+      }
+
+      setWatchedIds((prev) => {
+        const next = new Set(prev);
+        if (currentlyWatched) {
+          next.delete(productId);
+        } else {
+          next.add(productId);
+        }
+        return next;
+      });
+
+      setActionFeedback({
+        message: currentlyWatched
+          ? 'Producto eliminado de tu radar de precios.'
+          : 'Siguiendo precio: verás sus bajadas en Radar y Ofertas.',
+      });
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo actualizar el seguimiento de precio.',
+      );
+    } finally {
+      setActionBusyKey(null);
+    }
+  }
+
+  async function handleToggleExclude(productId: string, rawName?: string) {
+    if (!isAuthenticated) {
+      redirectToLogin();
+      return;
+    }
+
+    const currentlyExcluded = excludedIds.has(productId);
+    setActionBusyKey(`exclude:${productId}`);
+    setError(null);
+    setActionFeedback(null);
+
+    try {
+      const response = currentlyExcluded
+        ? await fetch(
+            `/api/exclusions?productId=${encodeURIComponent(productId)}`,
+            { method: 'DELETE' },
+          )
+        : await fetch('/api/exclusions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productId }),
+          });
+
+      if (response.status === 401) {
+        redirectToLogin();
+        return;
+      }
+
+      const json = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(json.error ?? 'No se pudo actualizar el descarte.');
+      }
+
+      setExcludedIds((prev) => {
+        const next = new Set(prev);
+        if (currentlyExcluded) {
+          next.delete(productId);
+        } else {
+          next.add(productId);
+        }
+        return next;
+      });
+
+      if (groupPickerProductId === productId && !currentlyExcluded) {
+        setGroupPickerProductId(null);
+      }
+
+      setActionFeedback(
+        currentlyExcluded
+          ? { message: 'Producto restaurado en los resultados.' }
+          : {
+              message: rawName
+                ? `Descartado "${rawName}".`
+                : 'Producto descartado de tus resultados.',
+              undoProductId: productId,
+            },
+      );
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo actualizar el descarte.',
+      );
+    } finally {
+      setActionBusyKey(null);
+    }
+  }
+
+  async function handleToggleProductInGroup(
+    groupId: string,
+    productId: string,
+  ) {
+    if (!isAuthenticated) {
+      redirectToLogin();
+      return;
+    }
+
+    const group = userGroups.find((g) => g.id === groupId);
+    if (!group) {
+      return;
+    }
+    const alreadyInGroup = group.productIds.includes(productId);
+    setActionBusyKey(`group:${groupId}:${productId}`);
+    setError(null);
+    setActionFeedback(null);
+
+    try {
+      const response = alreadyInGroup
+        ? await fetch(
+            `/api/groups/${groupId}/items?productId=${encodeURIComponent(productId)}`,
+            { method: 'DELETE' },
+          )
+        : await fetch(`/api/groups/${groupId}/items`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productId, qualityTier: pickerTier }),
+          });
+
+      if (response.status === 401) {
+        redirectToLogin();
+        return;
+      }
+
+      const json = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(
+          json.error ?? 'No se pudo actualizar el grupo de sustitutos.',
+        );
+      }
+
+      setUserGroups((prev) =>
+        prev.map((g) => {
+          if (g.id !== groupId) {
+            return g;
+          }
+          const nextIds = alreadyInGroup
+            ? g.productIds.filter((id) => id !== productId)
+            : Array.from(new Set([...g.productIds, productId]));
+          return { ...g, productIds: nextIds };
+        }),
+      );
+
+      setActionFeedback({
+        message: alreadyInGroup
+          ? `Quitado de "${group.name}".`
+          : `Añadido a "${group.name}" (${QUALITY_TIER_META[pickerTier].shortLabel}).`,
+      });
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo actualizar el grupo.',
+      );
+    } finally {
+      setActionBusyKey(null);
+    }
+  }
+
+  async function handleCreateGroupWithProduct(
+    productId: string,
+    canonicalProductId: string | null | undefined,
+    fallbackName: string,
+  ) {
+    if (!isAuthenticated) {
+      redirectToLogin();
+      return;
+    }
+
+    const finalName = (newGroupName.trim() || fallbackName.trim()).slice(0, 100);
+    if (!finalName) {
+      setError('Escribe un nombre para el nuevo grupo.');
+      return;
+    }
+
+    setActionBusyKey(`newgroup:${productId}`);
+    setError(null);
+    setActionFeedback(null);
+
+    try {
+      const response = await fetch('/api/groups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: finalName,
+          baseCanonicalId: canonicalProductId ?? null,
+          isSubstituteGroup: true,
+          initialProduct: {
+            productId,
+            qualityTier: pickerTier,
+          },
+        }),
+      });
+
+      if (response.status === 401) {
+        redirectToLogin();
+        return;
+      }
+
+      const json = (await response.json()) as {
+        group?: {
+          id: string;
+          name: string;
+          color_hex: string | null;
+          max_pack_size: number | null;
+          is_non_perishable: boolean;
+        };
+        error?: string;
+      };
+      if (!response.ok || !json.group) {
+        throw new Error(json.error ?? 'No se pudo crear el grupo.');
+      }
+
+      const created = json.group;
+      setUserGroups((prev) => [
+        {
+          id: created.id,
+          name: created.name,
+          colorHex: created.color_hex ?? '#16a34a',
+          maxPackSize: created.max_pack_size,
+          isNonPerishable: created.is_non_perishable,
+          productIds: [productId],
+        },
+        ...prev,
+      ]);
+      setNewGroupName('');
+      setGroupPickerProductId(null);
+      setActionFeedback({
+        message: `Grupo "${created.name}" creado y producto añadido.`,
+      });
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'No se pudo crear el grupo.',
+      );
+    } finally {
+      setActionBusyKey(null);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -480,11 +831,77 @@ export default function PriceComparator({
               {staleCount} con antigüedad &gt; 7 días
             </span>
           )}
+          {isAuthenticated && excludedInResultsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowExcluded((prev) => !prev)}
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                showExcluded
+                  ? 'bg-stone-900 text-white'
+                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+              }`}
+            >
+              {showExcluded
+                ? `Mostrando descartados (${excludedInResultsCount}) ×`
+                : `${excludedInResultsCount} descartados ocultos · Mostrar`}
+            </button>
+          )}
+          {isAuthenticated && userGroups.length > 0 && (
+            <select
+              aria-label="Filtrar por grupo propio"
+              value={selectedGroupFilterId}
+              onChange={(e) => setSelectedGroupFilterId(e.target.value)}
+              className="rounded-full border border-stone-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-stone-700 outline-none focus:border-stone-900"
+            >
+              <option value="">Todos los productos</option>
+              {userGroups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  Grupo: {g.name} ({g.productIds.length})
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <span className="text-stone-400">
           Ordenación: Comparativas multi-súper y mejor €/unidad
         </span>
       </div>
+
+      {actionFeedback && (
+        <div
+          role="status"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900"
+        >
+          <span>{actionFeedback.message}</span>
+          <div className="flex items-center gap-3">
+            {actionFeedback.undoProductId && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleToggleExclude(actionFeedback.undoProductId as string)
+                }
+                className="font-semibold underline underline-offset-2 hover:text-emerald-950"
+              >
+                Deshacer
+              </button>
+            )}
+            <Link
+              href={`/grupos?cp=${encodeURIComponent(postalCode)}`}
+              className="font-semibold underline underline-offset-2 hover:text-emerald-950"
+            >
+              Ver mis grupos →
+            </Link>
+            <button
+              type="button"
+              onClick={() => setActionFeedback(null)}
+              className="text-emerald-700 hover:text-emerald-950"
+              aria-label="Cerrar aviso"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div
@@ -607,79 +1024,251 @@ export default function PriceComparator({
                       idx === 0 &&
                       group.offers.length > 1 &&
                       item.unitPrice !== null;
+                    const isWatched = watchedIds.has(item.id);
+                    const isExcluded = excludedIds.has(item.id);
+                    const memberGroupsCount = userGroups.filter((g) =>
+                      g.productIds.includes(item.id),
+                    ).length;
+                    const isPickerOpen = groupPickerProductId === item.id;
 
                     return (
                       <div
                         key={`${item.supermarket.slug}-${item.id}`}
-                        className={`grid grid-cols-1 gap-2 px-4 py-3 text-sm sm:grid-cols-[140px_1fr_90px_90px_135px] sm:items-center sm:gap-3 sm:px-5 ${
-                          isBestOffer
-                            ? 'bg-emerald-50/40'
-                            : 'hover:bg-stone-50/70'
+                        className={`px-4 py-3 text-sm sm:px-5 ${
+                          isExcluded
+                            ? 'bg-stone-100/70 opacity-75'
+                            : isBestOffer
+                              ? 'bg-emerald-50/40'
+                              : 'hover:bg-stone-50/70'
                         }`}
                       >
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.badge}`}
-                          >
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[140px_1fr_90px_90px_135px] sm:items-center sm:gap-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
-                            />
-                            {item.supermarket.name}
-                          </span>
-                          {isBestOffer && (
-                            <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
-                              Más barato
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.badge}`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
+                              />
+                              {item.supermarket.name}
                             </span>
-                          )}
-                        </div>
-
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-stone-900">
-                            {item.rawName}
-                          </p>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone-500">
-                            <span>{formatRelativeAge(item.effectiveUpdatedAt)}</span>
-                            {item.productUrl && (
-                              <a
-                                href={item.productUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-medium text-stone-700 underline decoration-stone-300 underline-offset-2 hover:text-stone-950"
-                              >
-                                Verificar en tienda ↗
-                              </a>
-                            )}
-                            {item.isStale && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                                &gt; 7 días
+                            {isBestOffer && (
+                              <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
+                                Más barato
                               </span>
+                            )}
+                          </div>
+
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-stone-900">
+                              {item.rawName}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone-500">
+                              <span>
+                                {formatRelativeAge(item.effectiveUpdatedAt)}
+                              </span>
+                              {item.productUrl && (
+                                <a
+                                  href={item.productUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-medium text-stone-700 underline decoration-stone-300 underline-offset-2 hover:text-stone-950"
+                                >
+                                  Verificar en tienda ↗
+                                </a>
+                              )}
+                              {item.isStale && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                                  &gt; 7 días
+                                </span>
+                              )}
+                              {isExcluded && (
+                                <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800">
+                                  Descartado
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="font-mono text-xs font-medium text-stone-600 tabular-nums sm:text-right">
+                            {item.formattedFormat}
+                          </div>
+
+                          <div className="font-mono text-sm text-stone-700 tabular-nums sm:text-right">
+                            {formatCurrencyEs(item.price)}
+                          </div>
+
+                          <div className="sm:text-right">
+                            {item.unitPrice !== null ? (
+                              <span
+                                className={`font-mono text-sm font-bold tabular-nums ${
+                                  isBestOffer
+                                    ? 'text-emerald-800'
+                                    : 'text-stone-950'
+                                }`}
+                              >
+                                {formatUnitPriceEs(item.unitPrice, item.unitType)}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-stone-400">—</span>
                             )}
                           </div>
                         </div>
 
-                        <div className="font-mono text-xs font-medium text-stone-600 tabular-nums sm:text-right">
-                          {item.formattedFormat}
+                        {/* Acciones rápidas: + Grupo, Seguir precio, Descartar */}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:pl-[152px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!isAuthenticated) {
+                                redirectToLogin();
+                                return;
+                              }
+                              setGroupPickerProductId((prev) =>
+                                prev === item.id ? null : item.id,
+                              );
+                              setNewGroupName('');
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                              memberGroupsCount > 0
+                                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600/25 hover:bg-emerald-100'
+                                : 'border border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50'
+                            }`}
+                          >
+                            {memberGroupsCount > 0
+                              ? `✓ En ${memberGroupsCount} ${memberGroupsCount === 1 ? 'grupo' : 'grupos'}`
+                              : '+ Grupo'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={actionBusyKey === `watch:${item.id}`}
+                            onClick={() => handleToggleWatch(item.id)}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                              isWatched
+                                ? 'bg-sky-50 text-sky-800 ring-1 ring-sky-600/25 hover:bg-sky-100'
+                                : 'border border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50'
+                            }`}
+                          >
+                            {isWatched ? '★ Siguiendo' : 'Seguir precio'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={actionBusyKey === `exclude:${item.id}`}
+                            onClick={() =>
+                              handleToggleExclude(item.id, item.rawName)
+                            }
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                              isExcluded
+                                ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                                : 'border border-stone-200 bg-white text-stone-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700'
+                            }`}
+                          >
+                            {isExcluded ? 'Restaurar' : 'Descartar'}
+                          </button>
                         </div>
 
-                        <div className="font-mono text-sm text-stone-700 tabular-nums sm:text-right">
-                          {formatCurrencyEs(item.price)}
-                        </div>
+                        {/* Selector inline para añadir a grupo existente o crear grupo rápido */}
+                        {isAuthenticated && isPickerOpen && (
+                          <div className="mt-2.5 rounded-xl border border-stone-200 bg-stone-50/90 p-3 sm:ml-[152px]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                                Añadir a grupo de sustitutos
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] text-stone-500">
+                                  Calidad:
+                                </span>
+                                <select
+                                  aria-label="Nivel de calidad"
+                                  value={pickerTier}
+                                  onChange={(e) =>
+                                    setPickerTier(
+                                      Number(e.target.value) as QualityTier,
+                                    )
+                                  }
+                                  className="rounded-md border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-medium text-stone-800"
+                                >
+                                  <option value={1}>★ Favorito</option>
+                                  <option value={2}>Aceptable</option>
+                                  <option value={3}>Solo oferta</option>
+                                </select>
+                              </div>
+                            </div>
 
-                        <div className="sm:text-right">
-                          {item.unitPrice !== null ? (
-                            <span
-                              className={`font-mono text-sm font-bold tabular-nums ${
-                                isBestOffer
-                                  ? 'text-emerald-800'
-                                  : 'text-stone-950'
-                              }`}
-                            >
-                              {formatUnitPriceEs(item.unitPrice, item.unitType)}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-stone-400">—</span>
-                          )}
-                        </div>
+                            {userGroups.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1.5">
+                                {userGroups.map((g) => {
+                                  const inGroup = g.productIds.includes(item.id);
+                                  const busy =
+                                    actionBusyKey ===
+                                    `group:${g.id}:${item.id}`;
+                                  return (
+                                    <button
+                                      key={g.id}
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        handleToggleProductInGroup(
+                                          g.id,
+                                          item.id,
+                                        )
+                                      }
+                                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                                        inGroup
+                                          ? 'bg-emerald-700 text-white'
+                                          : 'border border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+                                      }`}
+                                    >
+                                      <span
+                                        className="h-2 w-2 rounded-full"
+                                        style={{ backgroundColor: g.colorHex }}
+                                      />
+                                      {inGroup ? `✓ ${g.name}` : g.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-stone-200/80 pt-2.5">
+                              <input
+                                type="text"
+                                maxLength={100}
+                                value={newGroupName}
+                                onChange={(e) =>
+                                  setNewGroupName(e.target.value)
+                                }
+                                placeholder={`Nuevo grupo (ej. ${group.canonicalName})`}
+                                className="min-w-[180px] flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900 outline-none focus:border-stone-900"
+                              />
+                              <button
+                                type="button"
+                                disabled={
+                                  actionBusyKey === `newgroup:${item.id}`
+                                }
+                                onClick={() =>
+                                  handleCreateGroupWithProduct(
+                                    item.id,
+                                    item.canonicalProductId,
+                                    group.canonicalName,
+                                  )
+                                }
+                                className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800 disabled:opacity-60"
+                              >
+                                Crear y añadir
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setGroupPickerProductId(null)}
+                                className="rounded-lg px-2 py-1.5 text-xs font-medium text-stone-500 hover:text-stone-800"
+                              >
+                                Cerrar
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

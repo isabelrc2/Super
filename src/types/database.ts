@@ -883,10 +883,18 @@ export type UserProfileUpdate =
   Database['public']['Tables']['user_profiles']['Update'];
 export type CustomCategoryInsert =
   Database['public']['Tables']['custom_categories']['Insert'];
+export type CustomCategoryUpdate =
+  Database['public']['Tables']['custom_categories']['Update'];
 export type CustomCategoryItemInsert =
   Database['public']['Tables']['custom_category_items']['Insert'];
+export type CustomCategoryItemUpdate =
+  Database['public']['Tables']['custom_category_items']['Update'];
+export type UserProductExclusionInsert =
+  Database['public']['Tables']['user_product_exclusions']['Insert'];
 export type PriceWatchlistInsert =
   Database['public']['Tables']['price_watchlists']['Insert'];
+export type PriceWatchlistUpdate =
+  Database['public']['Tables']['price_watchlists']['Update'];
 export type ShoppingListInsert =
   Database['public']['Tables']['shopping_lists']['Insert'];
 export type ShoppingListItemInsert =

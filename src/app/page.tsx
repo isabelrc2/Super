@@ -1,4 +1,9 @@
 import PriceComparator from '@/components/PriceComparator';
+import { createSupabaseServerClient, getOptionalUser } from '@/lib/auth';
+import {
+  fetchUserComparatorContext,
+  type UserComparatorContext,
+} from '@/lib/custom-categories-service';
 import {
   DEFAULT_POSTAL_CODE,
   executeProductSearch,
@@ -36,7 +41,20 @@ export default async function HomePage({
     : DEFAULT_INITIAL_QUERY;
 
   const supabaseConfigured = isSupabaseConfigured();
+  const user = await getOptionalUser();
   let initialError: string | null = null;
+  let initialUserContext: UserComparatorContext | undefined;
+
+  if (user && supabaseConfigured) {
+    try {
+      const supabase = await createSupabaseServerClient();
+      initialUserContext = await fetchUserComparatorContext(user.id, {
+        supabase,
+      });
+    } catch {
+      // No degradar la búsqueda pública si falla la carga de preferencias personales.
+    }
+  }
 
   let initialData: SearchResponse = {
     postalCode,
@@ -101,6 +119,8 @@ export default async function HomePage({
         initialData={initialData}
         supabaseConfigured={supabaseConfigured}
         initialError={initialError}
+        isAuthenticated={Boolean(user)}
+        initialUserContext={initialUserContext}
       />
     </main>
   );

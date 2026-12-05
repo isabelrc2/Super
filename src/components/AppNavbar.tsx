@@ -37,6 +37,12 @@ export default async function AppNavbar() {
             >
               Radar y Ofertas
             </Link>
+            <Link
+              href="/grupos"
+              className="rounded-lg px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:text-sm"
+            >
+              Grupos
+            </Link>
           </div>
         </div>
 

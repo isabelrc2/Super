@@ -1,6 +1,11 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP completada; Fase 2 — Oleada 1 completada con el cierre del Sprint 11).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP y Fase 2 — Oleada 1 completadas; `PLAN-FASE3.md` unificado listo para iniciar el Sprint 12).
+
+## Hoja de ruta unificada de Fase 3 (`PLAN-FASE3.md`)
+- Creado `PLAN-FASE3.md` unificando la capa de producto (Sprints 12–18: migración `005`, Auth progresiva, `/ofertas` + reduflación, `/grupos`, `/listas`, optimizador de cesta, listas colaborativas, `/escaner` EAN y nutrición Open Food Facts) con la arquitectura y expansión de supermercados con e-commerce completo del informe técnico (Sprints 19–21: BM Supermercados sobre `tol-connector.ts`, Oleada 2 Alcampo/Ahorramas y Oleada 3 Carrefour/ECI refactorizando `sync-aggregator.ts` a `workers/lib/ingest.ts`).
+- El SQL de la migración `005` en `PLAN-FASE3.md` queda adaptado al esquema real de Supabase (`public.supermarket_products(id)`, `supermarket_product_id`, partición por `(supermarket_product_id, store_zone_id)` en `mv_product_price_trends`, RPC `refresh_product_price_trends()` para `service_role` y `get_product_price_trends()` para lectura segura con `0` alertas en advisors).
+- La extracción híbrida de Lidl y Aldi (`informe_fase_3_extracci_n_h_brida_lidl_y_aldi.md`) queda fuera de `PLAN-FASE3.md` y pospuesta para Fase 4 tras completar la Fase 3.
 
 ## Convenciones de esquema para Fase 2 (Sprints 7–11)
 - La tabla de catálogo creada en Fase 1 es `public.supermarket_products` (equivalente a `products` en la redacción abreviada de `PLAN-FASE2.md`), con clave única `(supermarket_id, external_sku)`, columna de EAN `ean_barcode` (indexada en `idx_products_ean`) y columna `brand` (añadida en `002_sync_runs_and_ean.sql`).

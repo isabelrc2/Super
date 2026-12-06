@@ -25,8 +25,9 @@ const SUPERMARKET_ORDER: Record<string, number> = {
   mercadona: 0,
   dia: 1,
   bm: 2,
-  consum: 3,
-  carrefour: 4,
+  ahorramas: 3,
+  consum: 4,
+  carrefour: 5,
 };
 
 export type SearchMode = 'empty' | 'ean' | 'text' | 'raw_name';

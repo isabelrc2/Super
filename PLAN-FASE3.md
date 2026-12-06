@@ -568,9 +568,9 @@ El optimizador evalúa los ítems activos (`is_checked = false`) de una lista ap
 | **Oleada 1** | **Mercadona** | API REST JSON propia | Muy baja | No (en listado) | Total | **Activo** (`workers/sync-mercadona.ts`). |
 | **Oleada 1** | **Dia** | API REST JSON propia | Media | No en PLP reducido | Total | **Activo** (`workers/sync-dia.ts`). |
 | **Oleada 1** | **Consum** | API REST JSON (**TOL**) | Baja | Sí (`99,25 %`) | Baja (online/Levante) | **Activo** (`workers/sync-consum.ts` sobre `tol-connector.ts`). |
-| **Oleada 1** | **BM Supermercados** | API REST JSON (**TOL**) | Baja | Sí (limpio) | Muy alta | **Fase 3 · Sprint 19** (`workers/sync-bm.ts` sobre `tol-connector.ts`). |
-| **Oleada 2** | **Alcampo** | Ocado Smart Platform (OSP) | Media-Alta | Parcial | Alta | **Fase 3 · Sprint 20** (conector dedicado con gestión de cookies/CSRF). |
-| **Oleada 2** | **Ahorramas** | Salesforce Commerce Cloud | Media | Parcial | Muy alta | **Fase 3 · Sprint 20** (híbrido `fetch` + parsing HTML `cheerio`). |
+| **Oleada 1** | **BM Supermercados** | API REST JSON (**TOL**) | Baja | Sí (limpio) | Muy alta | **Activo** (`workers/sync-bm.ts` sobre `tol-connector.ts`). |
+| **Oleada 2** | **Ahorramas** | Salesforce Commerce Cloud | Media | Parcial | Muy alta | **Activo · Sprint 20** (híbrido `fetch` + parsing HTML `cheerio`, `workers/sync-ahorramas.ts`). |
+| **Oleada 3** | **Alcampo** | Ocado Smart Platform (OSP) tras AWS WAF | Alta (AWS WAF Challenge) | Parcial | Alta | **Reclasificado a Sprint 21** (agregador externo vía `sync-aggregator.ts` → `ingest.ts`). |
 | **Oleada 3** | **Carrefour** | API interna tras WAF | Alta (Cloudflare/Akamai) | Sí | Total | **Fase 3 · Sprint 21** (agregador externo vía `sync-aggregator.ts` → `ingest.ts`). |
 | **Oleada 3** | **El Corte Inglés / Hipercor** | API interna tras WAF | Alta (Akamai Bot Mgr) | Sí | Alta | **Fase 3 · Sprint 21** (agregador externo vía `sync-aggregator.ts` → `ingest.ts`). |
 | **Excluidos (Fase 3)** | **Lidl / Aldi** | Sin e-commerce alimentación | N/A | N/A | Total | **Pospuesto a Fase 4** (tras completar este plan). |
@@ -680,22 +680,23 @@ Antes de implementar cualquier conector de los Sprints 19–21 (o cuando una API
   - [ ] Migración `006_add_bm.sql` aplicada y tests `sync-bm.test.ts` en verde sin red.
   - [ ] Ingesta completa de BM (CP `28010`) con `status = 'ok'` en `sync_runs`, EANs limpios poblados y cruce activo en `canonical_products` frente a Mercadona, Dia y Consum.
 
-#### Sprint 20 — Conectores de Oleada 2 (Alcampo OSP y Ahorramas SFCC)
-- **Prerrequisito manual:** Capturar *fixtures* reales (CP `28010`) en `workers/fixtures/alcampo-*.json` y `workers/fixtures/ahorramas-*.html`.
-- **Crear:** `supabase/migrations/007_add_wave2_supermarkets.sql` (`alcampo` y `ahorramas`), `workers/sync-alcampo.ts` (gestión de sesión/cookies OSP) + `workers/sync-alcampo.test.ts`, y `workers/sync-ahorramas.ts` (`fetch` + `cheerio`) + `workers/sync-ahorramas.test.ts`.
-- **Modificar:** `package.json` (`"sync:alcampo"`, `"sync:ahorramas"`), `src/types/database.ts`, `src/lib/search-service.ts`, `src/components/PriceComparator.tsx` y `.github/workflows/sync-prices.yml` (aislando el factor IP si alguno requiriera proxy residencial).
+#### Sprint 20 — Conector Directo de Oleada 2 (Ahorramas SFCC) y Reclasificación WAF de Alcampo
+- **Decisión arquitectónica verificada:** `compraonline.alcampo.es` protege `/api/webproductpagews/v6/product-pages` con **AWS WAF Challenge / Captcha SDK** (`HTTP 202` + `x-amzn-waf-action: challenge`). Por coherencia con la estrategia anti-WAF de `Super`, Alcampo se reclasifica a la **Oleada 3 (Sprint 21 · `third_party_aggregator`)** junto a Carrefour y El Corte Inglés, mientras **Ahorramas** (`www.ahorramas.com`, HTTP `200` limpio) se implementa e ingesta al 100 % por conector directo.
+- **Fixtures reales (CP `28010`):** `workers/fixtures/ahorramas-store.json`, `workers/fixtures/ahorramas-menu.html` y `workers/fixtures/ahorramas-grid.html`.
+- **Crear:** `supabase/migrations/007_add_ahorramas.sql` (`slug = 'ahorramas'`, `data_source = 'direct_internal_api'`), `workers/sync-ahorramas.ts` (`fetch` + `cheerio`) y `workers/sync-ahorramas.test.ts`.
+- **Modificar:** `package.json` (`cheerio` + `"sync:ahorramas"`), `src/types/database.ts`, `src/lib/normalizer.ts` (marcas blancas `alipende`/`lanta`/`lasencia`/`meque`/`ahorramas` y `/KG.PESO ESC`), `workers/match-products.ts`, `src/lib/search-service.ts`, UI badges/filtros `orange` y `.github/workflows/sync-prices.yml`.
 - **Criterios de aceptación:**
-  - [ ] Ambos conectores emiten `RawSupermarketProduct[]` y persisten exclusivamente por `workers/lib/ingest.ts` con `recordFailedSyncRun()`.
-  - [ ] Tests deterministas sobre *fixtures* locales, ingesta verificada en `sync_runs` y `npm run build` en verde.
+  - [x] Conector `sync-ahorramas.ts` emite `RawSupermarketProduct[]` y persiste exclusivamente por `workers/lib/ingest.ts` con `recordFailedSyncRun()`.
+  - [x] Tests deterministas sobre *fixtures* locales, ingesta completa verificada en `sync_runs` (`status = 'ok'`), cruce a 5 cadenas y `npm run build` en verde.
 
-#### Sprint 21 — Integración de Oleada 3 vía Agregador (Carrefour y El Corte Inglés / Hipercor)
+#### Sprint 21 — Integración de Oleada 3 vía Agregador (Carrefour, El Corte Inglés / Hipercor y Alcampo)
 - **Prerrequisito externo:** Configurar `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY` en `.env.local` y GitHub Secrets.
-- **Crear:** `supabase/migrations/008_add_eci.sql` (`slug = 'eci'`, `name = 'El Corte Inglés'`, `data_source = 'third_party_aggregator'`).
+- **Crear:** `supabase/migrations/008_add_wave3_supermarkets.sql` (`slug = 'eci'`, `name = 'El Corte Inglés'`, y `slug = 'alcampo'`, `name = 'Alcampo'`, ambos `data_source = 'third_party_aggregator'`).
 - **Modificar:**
-  - `workers/sync-aggregator.ts` y `workers/sync-aggregator.test.ts`: añadir soporte `--cp=28010` (manteniendo `--postal-code=`), refactorizar la persistencia para pasar obligatoriamente por `workers/lib/ingest.ts` (`RawSupermarketProduct[]`, ventana 24 h, *circuit breaker* y `sync_runs`) y dar soporte a `carrefour` + `eci`.
+  - `workers/sync-aggregator.ts` y `workers/sync-aggregator.test.ts`: añadir soporte `--cp=28010` (manteniendo `--postal-code=`), refactorizar la persistencia para pasar obligatoriamente por `workers/lib/ingest.ts` (`RawSupermarketProduct[]`, ventana 24 h, *circuit breaker* y `sync_runs`) y dar soporte a `carrefour`, `eci` y `alcampo`.
   - Limpiar los `7` productos mock antiguos de Carrefour con `npm run cleanup:mocks -- --supermarket=carrefour` antes de la ingesta real.
   - Añadir el paso en `.github/workflows/sync-prices.yml` (condicionado a existencia de secrets del agregador).
 - **Criterios de aceptación:**
   - [ ] `sync-aggregator.ts` usa el contrato único `workers/lib/ingest.ts` y registra ejecuciones reales en `sync_runs`.
-  - [ ] Cero filas mock remanentes en `supermarket_products`; Carrefour y ECI/Hipercor cruzados en `canonical_products`.
+  - [ ] Cero filas mock remanentes en `supermarket_products`; Carrefour, ECI/Hipercor y Alcampo cruzados en `canonical_products`.
   - [ ] Suite completa de tests, `npm run typecheck` y `npm run build` en verde.

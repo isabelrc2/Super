@@ -47,6 +47,9 @@ export const PRIVATE_LABEL_PHRASES = [
   'babysmile',
   'hacendado',
   'carrefour',
+  'ahorramas',
+  'alipende',
+  'lasencia',
   'deliplus',
   'diasol',
   'consum',
@@ -54,6 +57,8 @@ export const PRIVATE_LABEL_PHRASES = [
   'compy',
   'bonte',
   'imaqe',
+  'lanta',
+  'meque',
   'bm',
 ] as const;
 
@@ -137,8 +142,9 @@ const SUPERMARKET_MATCH_ORDER: Record<string, number> = {
   mercadona: 0,
   dia: 1,
   bm: 2,
-  consum: 3,
-  carrefour: 4,
+  ahorramas: 3,
+  consum: 4,
+  carrefour: 5,
 };
 
 export type MatchProductInput = {
@@ -235,7 +241,9 @@ export function isWhiteLabelProduct(product: {
       cleanBrand.startsWith('dia ') ||
       cleanBrand.startsWith('consum ') ||
       cleanBrand.startsWith('carrefour ') ||
-      cleanBrand.startsWith('bm ')
+      cleanBrand.startsWith('bm ') ||
+      cleanBrand.startsWith('ahorramas ') ||
+      cleanBrand.startsWith('alipende ')
     ) {
       return true;
     }

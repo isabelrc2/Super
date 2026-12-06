@@ -13,6 +13,7 @@
     "sync:mercadona": "tsx --env-file-if-exists=.env.local workers/sync-mercadona.ts",
     "sync:dia": "tsx --env-file-if-exists=.env.local workers/sync-dia.ts",
     "sync:bm": "tsx --env-file-if-exists=.env.local workers/sync-bm.ts",
+    "sync:ahorramas": "tsx --env-file-if-exists=.env.local workers/sync-ahorramas.ts",
     "sync:consum": "tsx --env-file-if-exists=.env.local workers/sync-consum.ts",
     "sync:match": "tsx --env-file-if-exists=.env.local workers/match-products.ts",
     "sync:trends": "tsx --env-file-if-exists=.env.local workers/refresh-trends.ts",
@@ -25,6 +26,7 @@
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.49.1",
+    "cheerio": "^1.2.0",
     "html5-qrcode": "^2.3.8",
     "next": "^15.2.0",
     "react": "^19.0.0",

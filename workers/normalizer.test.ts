@@ -284,6 +284,24 @@ describe('normalizeSearchText', () => {
       'leche entera 1 l',
     );
   });
+
+  it('elimina las marcas blancas de Ahorramas (Alipende, Lanta, Lasencia, Meque, Ahorramas)', () => {
+    expect(normalizeSearchText('Leche entera Alipende 1l')).toBe(
+      'leche entera 1l',
+    );
+    expect(normalizeSearchText('Detergente líquido Lanta 40 lavados')).toBe(
+      'detergente liquido 40 lavados',
+    );
+    expect(normalizeSearchText('Gel de baño Lasencia 750 ml')).toBe(
+      'gel de bano 750 ml',
+    );
+    expect(normalizeSearchText('Pienso perro Meque 4 kg')).toBe(
+      'pienso perro 4 kg',
+    );
+    expect(normalizeSearchText('Aceite oliva Ahorramas 1 L')).toBe(
+      'aceite oliva 1 l',
+    );
+  });
 });
 
 describe('resolveUnitPrice', () => {
@@ -339,6 +357,9 @@ describe('normalizeUnitType', () => {
     expect(normalizeUnitType('1 Kg')).toBe('kg');
     expect(normalizeUnitType('1 L')).toBe('l');
     expect(normalizeUnitType('1 U')).toBe('ud');
+    expect(normalizeUnitType('KG.PESO ESC')).toBe('kg');
+    expect(normalizeUnitType('kg. peso esc.')).toBe('kg');
+    expect(normalizeUnitType('kg p.e.')).toBe('kg');
   });
 
   it('devuelve null para formatos desconocidos o vacíos', () => {

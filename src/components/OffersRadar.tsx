@@ -37,6 +37,10 @@ const SUPERMARKET_BADGES: Record<string, { badge: string; dot: string }> = {
     badge: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600/20',
     dot: 'bg-indigo-600',
   },
+  ahorramas: {
+    badge: 'bg-orange-50 text-orange-800 ring-1 ring-orange-600/20',
+    dot: 'bg-orange-600',
+  },
   carrefour: {
     badge: 'bg-sky-50 text-sky-800 ring-1 ring-sky-600/20',
     dot: 'bg-sky-600',
@@ -355,6 +359,7 @@ export default function OffersRadar({
                 { slug: 'mercadona', label: 'Mercadona' },
                 { slug: 'dia', label: 'Dia' },
                 { slug: 'bm', label: 'BM' },
+                { slug: 'ahorramas', label: 'Ahorramas' },
                 { slug: 'consum', label: 'Consum' },
                 { slug: 'carrefour', label: 'Carrefour' },
               ].map((m) => (

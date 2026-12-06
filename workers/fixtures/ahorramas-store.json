@@ -1,0 +1,17 @@
+{
+  "action": "Stores-Find",
+  "queryString": "postalCode=28010&showMap=false&update=true",
+  "locale": "es",
+  "stores": [
+    {
+      "ID": "0010900000Xr79lAAB",
+      "name": "CHIRIVEL",
+      "address1": "C/ Chirivel ,1",
+      "city": "Madrid",
+      "postalCode": "28033",
+      "facilityId": "001050",
+      "distance": "28.21 km",
+      "stateCode": "Madrid"
+    }
+  ]
+}

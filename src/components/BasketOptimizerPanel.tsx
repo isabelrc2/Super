@@ -30,6 +30,7 @@ const MARKET_BADGES: Record<string, string> = {
   consum: 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/20',
   carrefour: 'bg-sky-50 text-sky-800 ring-1 ring-sky-600/20',
   bm: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600/20',
+  ahorramas: 'bg-orange-50 text-orange-800 ring-1 ring-orange-600/20',
 };
 
 function formatEuroEs(value: number | null): string {

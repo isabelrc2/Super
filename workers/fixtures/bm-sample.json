@@ -1,0 +1,546 @@
+{
+  "shippingArea": [
+    {
+      "groupId": "region",
+      "groupName": "Madrid",
+      "shippingAreas": [
+        {
+          "shippingZoneId": "14957D",
+          "deliveryTypeId": "D",
+          "enabled": true,
+          "description": "BM GALILEO",
+          "zone": {
+            "id": 14957,
+            "storeCode": "14957",
+            "name": "BM GALILEO ONLINE",
+            "contact": {
+              "phone": "900555300",
+              "email": ""
+            },
+            "address": {
+              "streetType": "Calle",
+              "street": "Galileo",
+              "streetAnnex": "",
+              "number": "25",
+              "stair": "",
+              "floor": "",
+              "letter": "",
+              "zipCode": "28015",
+              "city": "Madrid",
+              "region": "Madrid"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "menu": [
+    {
+      "id": 2812,
+      "name": "Frescos",
+      "level": 1,
+      "subcategories": [
+        {
+          "id": 2148,
+          "name": "Carnicería",
+          "level": 2
+        },
+        {
+          "id": 2005,
+          "name": "Charcutería",
+          "level": 2
+        },
+        {
+          "id": 2019,
+          "name": "Quesos",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "id": 2811,
+      "name": "Alimentación",
+      "level": 1,
+      "subcategories": [
+        {
+          "id": 2378,
+          "name": "Navidad",
+          "level": 2
+        },
+        {
+          "id": 2055,
+          "name": "Lácteos y huevos",
+          "level": 2
+        },
+        {
+          "id": 1852,
+          "name": "Desayuno, dulces y panadería envasada",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "id": 2813,
+      "name": "Cuidado del hogar",
+      "level": 1,
+      "subcategories": [
+        {
+          "id": 1239,
+          "name": "Papel y celulosa",
+          "level": 2
+        },
+        {
+          "id": 1283,
+          "name": "Cuidado de la ropa",
+          "level": 2
+        },
+        {
+          "id": 1277,
+          "name": "Limpieza",
+          "level": 2
+        },
+        {
+          "id": 1314,
+          "name": "Ambientadores e insecticidas",
+          "level": 2
+        },
+        {
+          "id": 1486,
+          "name": "Bazar",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "id": 99999,
+      "name": "Hoy en oferta",
+      "level": 1,
+      "subcategories": [
+        {
+          "id": 999992812,
+          "name": "Frescos",
+          "level": 2
+        },
+        {
+          "id": 999992811,
+          "name": "Alimentación",
+          "level": 2
+        },
+        {
+          "id": 999991690,
+          "name": "Bebidas",
+          "level": 2
+        }
+      ]
+    }
+  ],
+  "catalogPage": {
+    "totalCount": 469,
+    "hasMore": true,
+    "products": [
+      {
+        "id": 898,
+        "productType": 1,
+        "code": "4975",
+        "ean": "8410128180461",
+        "type": "product",
+        "productData": {
+          "name": "Bebida de avena 1 l",
+          "brand": {
+            "id": "Vivesoy",
+            "name": "Vivesoy"
+          },
+          "url": "https://www.online.bmsupermercados.es/es/p/bebida-de-avena-1-l/4975",
+          "imageURL": "https://cdn-bm.aktiosdigitalservices.com/tol/bm/media/product/img/700x700/A04975_00.jpg?t=20261126031014",
+          "description": "Bebida de avena 1 l",
+          "format": "",
+          "availability": "1"
+        },
+        "media": [],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 1.99,
+                "centUnitAmount": 1.99
+              }
+            },
+            {
+              "id": "OFFER_PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 1.75,
+                "centUnitAmount": 1.75
+              }
+            }
+          ],
+          "taxPercentage": 10,
+          "priceUnitType": "u.",
+          "unitPriceUnitType": "LITRO",
+          "minimumUnit": 1,
+          "maximumUnit": 99,
+          "intervalUnit": 1
+        },
+        "categories": [
+          {
+            "id": 2091,
+            "name": "Bebidas vegetales",
+            "type": 0
+          }
+        ],
+        "offers": [
+          {
+            "id": 7357885,
+            "from": "2026-11-24T23:00:00.000Z",
+            "to": "2026-12-15T22:59:59.000Z",
+            "minDescription": "OFERTA",
+            "shortDescription": "OFERTA",
+            "longDescription": " ",
+            "image": "https://cdn-bm.aktiosdigitalservices.com/assets/promotion/es/icono-oferta-precio-oferta.png",
+            "promotionId": 18379316,
+            "promotionType": 1,
+            "inmediate": true,
+            "applicationTargetType": 1,
+            "applicationActionType": 2,
+            "visiblePromotionWidget": false,
+            "visibleValidate": false,
+            "visibleProductWidget": true,
+            "amount": 1.75,
+            "pictoType": "default",
+            "scopeUsageType": 3,
+            "minimumImport": 0
+          }
+        ],
+        "coupons": []
+      },
+      {
+        "id": 931,
+        "productType": 1,
+        "code": "49991",
+        "ean": "7394376615986",
+        "type": "product",
+        "productData": {
+          "name": "Bebida de avena sabor chocolate 1 l",
+          "brand": {
+            "id": "Oatly",
+            "name": "Oatly"
+          },
+          "url": "https://www.online.bmsupermercados.es/es/p/bebida-de-avena-sabor-chocolate-1-l/49991",
+          "imageURL": "https://cdn-bm.aktiosdigitalservices.com/tol/bm/media/product/img/700x700/A49991_00.jpg?t=20261201030232",
+          "description": "Bebida de avena sabor chocolate 1 l",
+          "format": "",
+          "availability": "1"
+        },
+        "media": [],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 2.89,
+                "centUnitAmount": 2.89
+              }
+            }
+          ],
+          "taxPercentage": 10,
+          "priceUnitType": "u.",
+          "unitPriceUnitType": "LITRO",
+          "minimumUnit": 1,
+          "maximumUnit": 99,
+          "intervalUnit": 1
+        },
+        "categories": [
+          {
+            "id": 2091,
+            "name": "Bebidas vegetales",
+            "type": 0
+          }
+        ],
+        "offers": [
+          {
+            "id": 7382946,
+            "from": "2026-11-24T23:00:00.000Z",
+            "to": "2026-12-15T22:59:59.000Z",
+            "minDescription": "2ª al 70%",
+            "shortDescription": "70% DESCUENTO EN LA 2ª UNIDAD",
+            "longDescription": " ",
+            "image": "https://cdn-bm.aktiosdigitalservices.com/assets/promotion/es/icono-oferta-mxn-2u-70.png",
+            "promotionId": 18404387,
+            "promotionType": 0,
+            "inmediate": true,
+            "discount": 70,
+            "applicationTargetType": 1,
+            "applicationActionType": 3,
+            "visiblePromotionWidget": false,
+            "visibleValidate": false,
+            "visibleProductWidget": true,
+            "pictoType": "default",
+            "scopeUsageType": 3,
+            "minimumImport": 0
+          }
+        ],
+        "coupons": []
+      },
+      {
+        "id": 1320,
+        "productType": 1,
+        "code": "23492",
+        "ean": "8410500011710",
+        "type": "product",
+        "productData": {
+          "name": "Yogur líquido 0% de fresa 6x100 g",
+          "brand": {
+            "id": "Actimel",
+            "name": "Actimel"
+          },
+          "url": "https://www.online.bmsupermercados.es/es/p/yogur-liquido-0-de-fresa-6x100-g/23492",
+          "imageURL": "https://cdn-bm.aktiosdigitalservices.com/tol/bm/media/product/img/700x700/A23492_00.jpg?t=20261201030332",
+          "description": "Yogur líquido 0% de fresa 6x100 g",
+          "format": "",
+          "availability": "1"
+        },
+        "media": [],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 3.99,
+                "centUnitAmount": 6.65
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "u.",
+          "unitPriceUnitType": "KILO",
+          "minimumUnit": 1,
+          "maximumUnit": 99,
+          "intervalUnit": 1
+        },
+        "categories": [
+          {
+            "id": 2129,
+            "name": "Yogur líquido",
+            "type": 0
+          }
+        ],
+        "offers": [
+          {
+            "id": 7392459,
+            "from": "2026-11-27T23:00:00.000Z",
+            "to": "2026-12-17T22:59:59.000Z",
+            "minDescription": "2ª al 50%",
+            "shortDescription": "50% DESCUENTO EN LA 2ª UNIDAD",
+            "longDescription": " ",
+            "image": "https://cdn-bm.aktiosdigitalservices.com/assets/promotion/es/icono-oferta-mxn-2u-50.png",
+            "promotionId": 18417961,
+            "promotionType": 0,
+            "inmediate": true,
+            "discount": 50,
+            "applicationTargetType": 3,
+            "applicationActionType": 3,
+            "visiblePromotionWidget": false,
+            "visibleValidate": false,
+            "visibleProductWidget": true,
+            "pictoType": "default",
+            "scopeUsageType": 3,
+            "minimumImport": 0
+          }
+        ],
+        "coupons": []
+      },
+      {
+        "id": 58,
+        "productType": 1,
+        "code": "5961",
+        "ean": "8422414000124",
+        "type": "product",
+        "productData": {
+          "name": "Alubia blanca 1 kg",
+          "brand": {
+            "id": "BM",
+            "name": "BM"
+          },
+          "url": "https://www.online.bmsupermercados.es/es/p/alubia-blanca-1-kg/5961",
+          "imageURL": "https://cdn-bm.aktiosdigitalservices.com/tol/bm/media/product/img/700x700/A05961_00.jpg?t=20261120030306",
+          "description": "Alubia blanca 1 kg",
+          "format": "",
+          "availability": "1"
+        },
+        "media": [],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 2.45,
+                "centUnitAmount": 2.45
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "u.",
+          "unitPriceUnitType": "KILO",
+          "minimumUnit": 1,
+          "maximumUnit": 99,
+          "intervalUnit": 1
+        },
+        "categories": [
+          {
+            "id": 4144,
+            "name": "Secas",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 1330,
+        "productType": 2,
+        "code": "30476",
+        "ean": "20304768",
+        "type": "product",
+        "productData": {
+          "name": "Cadera de añojo (150 g aprox)",
+          "brand": {
+            "id": "                                                  ",
+            "name": "                                                  "
+          },
+          "url": "https://www.online.bmsupermercados.es/es/p/cadera-de-anojo-150-g-aprox/30476",
+          "imageURL": "https://cdn-bm.aktiosdigitalservices.com/tol/bm/media/product/img/700x700/A30476_00.jpg?t=20261128030220",
+          "description": "Cadera de añojo (150 g aprox)",
+          "format": "",
+          "availability": "1"
+        },
+        "media": [],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 20.2,
+                "centUnitAmount": 20.2
+              }
+            }
+          ],
+          "taxPercentage": 10,
+          "priceUnitType": "kg.",
+          "unitPriceUnitType": "KILO",
+          "minimumUnit": 0.15,
+          "maximumUnit": 99,
+          "intervalUnit": 0.15
+        },
+        "categories": [
+          {
+            "id": 2149,
+            "name": "Ternera",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 80,
+        "productType": 1,
+        "code": "2611",
+        "ean": "8410505232127",
+        "type": "product",
+        "productData": {
+          "name": "Garbanzo extra 1 kg",
+          "brand": {
+            "id": "Luengo",
+            "name": "Luengo"
+          },
+          "url": "https://www.online.bmsupermercados.es/es/p/garbanzo-extra-1-kg/2611",
+          "imageURL": "https://cdn-bm.aktiosdigitalservices.com/tol/bm/media/product/img/700x700/A02611_00.jpg?t=20261104030556",
+          "description": "Garbanzo extra 1 kg",
+          "format": "",
+          "availability": "1"
+        },
+        "media": [],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 4.15,
+                "centUnitAmount": 0
+              }
+            }
+          ],
+          "taxPercentage": 4,
+          "priceUnitType": "u.",
+          "unitPriceUnitType": "          ",
+          "minimumUnit": 1,
+          "maximumUnit": 99,
+          "intervalUnit": 1
+        },
+        "categories": [
+          {
+            "id": 4146,
+            "name": "Secas",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      },
+      {
+        "id": 899,
+        "productType": 1,
+        "code": "4977",
+        "ean": "8410128169916",
+        "type": "product",
+        "productData": {
+          "name": "Bebida de almendra 1 l",
+          "brand": {
+            "id": "Vivesoy",
+            "name": "Vivesoy"
+          },
+          "url": "https://www.online.bmsupermercados.es/es/p/bebida-de-almendra-1-l/4977",
+          "imageURL": "https://cdn-bm.aktiosdigitalservices.com/tol/bm/media/product/img/700x700/A04977_00.jpg?t=20261126031220",
+          "description": "Bebida de almendra 1 l",
+          "format": "",
+          "availability": "1"
+        },
+        "media": [],
+        "priceData": {
+          "prices": [
+            {
+              "id": "PRICE",
+              "toDate": "2099-12-31T22:59:59Z",
+              "value": {
+                "centAmount": 1.99,
+                "centUnitAmount": 1.99
+              }
+            }
+          ],
+          "taxPercentage": 10,
+          "priceUnitType": "u.",
+          "unitPriceUnitType": "LITRO",
+          "minimumUnit": 1,
+          "maximumUnit": 99,
+          "intervalUnit": 1
+        },
+        "categories": [
+          {
+            "id": 2091,
+            "name": "Bebidas vegetales",
+            "type": 0
+          }
+        ],
+        "offers": [],
+        "coupons": []
+      }
+    ]
+  }
+}

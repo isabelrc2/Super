@@ -1,6 +1,25 @@
 # Notas y Recordatorios para Próximos Sprints
 
-Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP, Fase 2 — Oleada 1, Bloque 3A y Bloque 3B completos — Sprints 12–18; listo para iniciar el Sprint 19 · Bloque 3C BM Supermercados).
+Seguimiento vivo de decisiones técnicas, pendientes y aprendizajes entre sprints (Fase 1 MVP, Fase 2 — Oleada 1, Bloques 3A y 3B completos y Sprint 19 · BM Supermercados completado — Sprints 12–19; listo para iniciar el Sprint 20 · Bloque 3C Oleada 2 Alcampo/Ahorramas una vez verificados los 7 días consecutivos de GitHub Actions).
+
+## Resuelto en Sprint 19 (Fase 3 — Inicio de Bloque 3C · BM Supermercados)
+- Creada migración `supabase/migrations/006_add_bm.sql` (y sincronizado `supabase/schema.sql`), aplicada en Supabase (`gjjdbqttkslohcrobqok`) como `add_bm` para registrar `bm` (`BM Supermercados`, `direct_internal_api`), con **`0` alertas** en `get_advisors` (`security`).
+- Afinado el motor genérico TOL `workers/lib/tol-connector.ts` manteniendo 100 % de compatibilidad con Consum:
+  - `extractTolCategories` aplica la lista de exclusiones tanto en nivel 1 (`99999` *Hoy en oferta*) como en nivel 2 (`1486` *Bazar* bajo *Cuidado del hogar* en BM).
+  - `toRawTolProduct` ajusta el precio de envase en productos al peso (`productType = 2`, ej. `Cadera de añojo (150 g aprox)` con `intervalUnit = 0.15` → `3,03 €` manteniendo el precio unitario oficial `20,20 €/kg`) sin alterar productos a granel sin peso explícito en el nombre (`Nuez Cáscara Granel` de Consum).
+- Capturado *fixture* real de Madrid (`CP 28010`, `zone = 14957`, *BM GALILEO ONLINE*) en `workers/fixtures/bm-sample.json` (`shippingArea`, `menu` y `catalogPage` con `OFFER_PRICE`, promos `2ª al 70%`/`2ª al 50%`, marca blanca `BM`, carnicería al peso `productType = 2` y fallback sin `unitPriceUnitType`).
+- Creado conector directo `workers/sync-bm.ts` (`"sync:bm"` en `package.json`) y suite determinista sin red `workers/sync-bm.test.ts` (`8` tests):
+  - Resolución dinámica de `X-TOL-ZONE` por código postal vía `GET /shipping/area?shippingMethod=D,X&showDisableStore=false&zipCode=...` (`28010` → `14957`) con soporte `--cp=`, `--postal-code=`, `--zone=` / `BM_TOL_ZONE`, exclusión de `1486` y `99999`, registro de fallos previos a la ingesta con `recordFailedSyncRun()` y persistencia exclusiva vía `workers/lib/ingest.ts`.
+- Integrado `bm` en normalización, emparejamiento, búsqueda, UI y CI:
+  - Añadidas marcas blancas `bm` y `bm selecta` en `src/lib/normalizer.ts` (`workers/normalizer.test.ts`) y `workers/match-products.ts` (`workers/match-products.test.ts`).
+  - Actualizados `src/types/database.ts`, `src/lib/search-service.ts`, `src/app/page.tsx`, `src/app/layout.tsx` y los badges/filtros `indigo` en `PriceComparator.tsx` (rejilla `lg:grid-cols-5`), `OffersRadar.tsx`, `SubstituteBarChart.tsx`, `BarcodeScanner.tsx`, `GroupDetailView.tsx`, `GroupsDashboard.tsx`, `ShoppingListView.tsx` y `ShoppingListsDashboard.tsx`.
+  - Añadido paso `Sync BM Supermercados` (`continue-on-error: true`, `timeout-minutes: 40`, guardia de fallo para 4 cadenas) en `.github/workflows/sync-prices.yml`.
+- Validación en vivo contra Supabase (`CP 28010`) y verificación completa en verde:
+  - Prueba acotada (`--limit-categories=2`) + re-ejecución inmediata: `497` productos con `status = 'ok'` y `0` inserciones duplicadas en `price_records` (ventana diferencial 24 h verificada).
+  - Ingesta completa (`npm run sync:bm -- --cp=28010`, `64` subcategorías en `1m 43s`, `0` categorías fallidas): **`7.445` productos únicos reales** (`status = 'ok'` en `sync_runs`) con **`7.437 / 7.445` códigos EAN limpios (`99,89 %`)**.
+  - Emparejamiento global (`npm run sync:match` sobre `26.833` productos): **`26.574` asignados** (`L1_EAN = 14.014`, `L2_blanca = 7.440`, `L3_trgm = 5.078`), elevando los grupos comparativos a **`2.651` en 2+ supermercados**, **`238` en 3+ supermercados** y **`26` en 4+ supermercados** (confirmado en vivo en `leche entera` y `Leche entera ASTURIANA` cruzando Mercadona, Dia, BM y Consum).
+  - Refresco de tendencias (`npm run sync:trends` OK en `1.295 ms`) y auditoría global (`npm run audit:normalizer -- --cp=28010`): **`26.574 / 26.833` (`99,03 %`)** con `unit_price` y unidad base válidos (`bm: 7.362/7.445 = 98,89 %`, `consum: 98,61 %`, `dia: 99,22 %`, `mercadona: 99,95 %`, `carrefour: 100 %`).
+  - Suite completa: **`208/208` tests en verde** (`17` suites), `npm run typecheck` OK y `npm run build` OK.
 
 ## Resuelto en Sprint 18 (Fase 3 — Cierre de Bloque 3B)
 - Creado servicio nutricional compartido `src/lib/nutrition-service.ts` + suite determinista sin red `src/lib/nutrition-service.test.ts` (`9` tests):

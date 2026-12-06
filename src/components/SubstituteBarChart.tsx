@@ -41,6 +41,11 @@ const MARKET_BAR_STYLES: Record<
     dot: 'bg-amber-600',
     bar: 'bg-amber-500/80',
   },
+  bm: {
+    badge: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600/20',
+    dot: 'bg-indigo-600',
+    bar: 'bg-indigo-500/80',
+  },
   carrefour: {
     badge: 'bg-sky-50 text-sky-800 ring-1 ring-sky-600/20',
     dot: 'bg-sky-600',

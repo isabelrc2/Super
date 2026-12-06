@@ -64,6 +64,11 @@ const SUPERMARKET_STYLES: Record<
     dot: 'bg-amber-600',
     accent: 'border-amber-200',
   },
+  bm: {
+    badge: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600/20',
+    dot: 'bg-indigo-600',
+    accent: 'border-indigo-200',
+  },
 };
 
 function getSupermarketStyle(slug: string) {
@@ -709,7 +714,7 @@ export default function PriceComparator({
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
           Compara precios reales por unidad en{' '}
           <strong className="font-semibold text-stone-800">
-            Mercadona, Dia, Consum y Carrefour
+            Mercadona, Dia, BM Supermercados, Consum y Carrefour
           </strong>{' '}
           según tu código postal, verificando frescura de ingesta y antigüedad
           de cada fuente.
@@ -726,7 +731,7 @@ export default function PriceComparator({
             Última sincronización verificada (sync_runs)
           </span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {data.freshness.map((item: FreshnessItem) => {
             const style = getSupermarketStyle(item.slug);
             const active = Boolean(item.lastRecordedAt);
@@ -1108,7 +1113,7 @@ export default function PriceComparator({
             <p className="mt-1.5 text-sm text-stone-500">
               {data.query
                 ? `Prueba otro término o verifica que el CP ${data.postalCode} tenga categorías ingestadas (ej. CP 28010).`
-                : 'Selecciona una prueba rápida arriba para comparar Mercadona, Dia y Consum.'}
+                : 'Selecciona una prueba rápida arriba para comparar Mercadona, Dia, BM Supermercados y Consum.'}
             </p>
           </div>
         ) : (

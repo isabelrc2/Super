@@ -42,6 +42,7 @@ export const PRIVATE_LABEL_PHRASES = [
   'el mercado',
   'consum kids',
   'consum eco',
+  'bm selecta',
   'baby smile',
   'babysmile',
   'hacendado',
@@ -53,6 +54,7 @@ export const PRIVATE_LABEL_PHRASES = [
   'compy',
   'bonte',
   'imaqe',
+  'bm',
 ] as const;
 
 const PRIVATE_LABEL_SET = new Set<string>([...PRIVATE_LABEL_PHRASES, 'dia']);
@@ -134,8 +136,9 @@ const TOKEN_SYNONYMS: Record<string, string> = {
 const SUPERMARKET_MATCH_ORDER: Record<string, number> = {
   mercadona: 0,
   dia: 1,
-  consum: 2,
-  carrefour: 3,
+  bm: 2,
+  consum: 3,
+  carrefour: 4,
 };
 
 export type MatchProductInput = {
@@ -231,7 +234,8 @@ export function isWhiteLabelProduct(product: {
     if (
       cleanBrand.startsWith('dia ') ||
       cleanBrand.startsWith('consum ') ||
-      cleanBrand.startsWith('carrefour ')
+      cleanBrand.startsWith('carrefour ') ||
+      cleanBrand.startsWith('bm ')
     ) {
       return true;
     }

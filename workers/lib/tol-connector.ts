@@ -1,3 +1,4 @@
+import { extractQuantityAndUnit } from '../../src/lib/normalizer';
 import type { TypedSupabaseClient } from '../../src/lib/supabase';
 import {
   fetchWithRetry,
@@ -55,6 +56,7 @@ export type TolOfferEntry = {
 
 export type TolProductItem = {
   id?: number | string | null;
+  productType?: number | null;
   code?: string | number | null;
   ean?: string | number | null;
   productData?: {
@@ -74,6 +76,8 @@ export type TolProductItem = {
     prices?: TolPriceEntry[] | null;
     unitPriceUnitType?: string | null;
     priceUnitType?: string | null;
+    minimumUnit?: number | string | null;
+    intervalUnit?: number | string | null;
   } | null;
   categories?: Array<{ id?: number; name?: string | null }> | null;
   offers?: TolOfferEntry[] | null;
@@ -208,7 +212,11 @@ export function extractTolCategories(
 
     if (subs.length > 0) {
       for (const sub of subs) {
-        if (typeof sub.id !== 'number' || seen.has(sub.id)) {
+        if (
+          typeof sub.id !== 'number' ||
+          excludedRootIds.has(sub.id) ||
+          seen.has(sub.id)
+        ) {
           continue;
         }
         seen.add(sub.id);
@@ -385,13 +393,37 @@ export function toRawTolProduct(
     item.media?.[0]?.url?.trim() ||
     null;
 
+  let effectivePrice = round2(priceRaw);
+  if (
+    item.productType === 2 &&
+    unitPrice !== null &&
+    Math.abs(priceRaw - unitPrice) < 0.001
+  ) {
+    const intervalFactor = toPositiveNumber(
+      item.priceData?.intervalUnit ?? item.priceData?.minimumUnit,
+    );
+    const nameQuantity = extractQuantityAndUnit(name);
+    if (
+      intervalFactor !== null &&
+      Math.abs(intervalFactor - 1) > 1e-4 &&
+      nameQuantity !== null &&
+      (nameQuantity.unit === 'kg' || nameQuantity.unit === 'l') &&
+      Math.abs(nameQuantity.quantity - intervalFactor) < 0.02
+    ) {
+      effectivePrice = round2(priceRaw * intervalFactor);
+      if (loyaltyPrice !== undefined) {
+        loyaltyPrice = round2(loyaltyPrice * intervalFactor);
+      }
+    }
+  }
+
   return {
     supermarketSlug,
     externalId,
     ean: cleanTolEan(item.ean),
     name,
     brand: item.productData?.brand?.name?.trim() || null,
-    price: round2(priceRaw),
+    price: effectivePrice,
     referencePrice: unitPrice,
     referenceFormat: item.priceData?.unitPriceUnitType?.trim() || null,
     packSizeText: item.productData?.format?.trim() || null,

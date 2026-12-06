@@ -245,6 +245,15 @@ describe('normalizeSearchText', () => {
     expect(normalizeSearchText('Tomate El Mercado')).toBe('tomate');
   });
 
+  it('elimina las marcas blancas BM y BM Selecta', () => {
+    expect(normalizeSearchText('Leche entera UHT BM 1 l')).toBe(
+      'leche entera uht 1 l',
+    );
+    expect(normalizeSearchText('Paté ibérico BM Selecta 125 g')).toBe(
+      'pate iberico 125 g',
+    );
+  });
+
   it('respeta límites de palabra y no recorta "Diario"', () => {
     expect(normalizeSearchText('Yogur Diario')).toBe('yogur diario');
   });

@@ -14,11 +14,13 @@ export type QuantityAndUnit = {
 export const WHITE_LABEL_BRANDS = [
   'el mercado',
   'bosque verde',
+  'bm selecta',
   'hacendado',
   'carrefour',
   'deliplus',
   'consum',
   'dia',
+  'bm',
 ] as const;
 
 type WeightUnit = 'kg' | 'kilo' | 'kilos' | 'gr' | 'grs' | 'gramos' | 'g' | 'mg';
@@ -191,7 +193,7 @@ const UNITS_REGEX = new RegExp(
 );
 const THOUSANDS_DOT_REGEX = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
 const NON_DIA_WHITE_LABEL_REGEX =
-  /\b(?:el\s+mercado|bosque\s+verde|hacendado|carrefour|deliplus|consum)\b/g;
+  /\b(?:el\s+mercado|bosque\s+verde|bm\s+selecta|hacendado|carrefour|deliplus|consum|bm)\b/g;
 const DIA_BRAND_OR_PHRASE_REGEX = /\b(del|de|al|cada)\s+dia\b|\bdia\b/g;
 
 export function stripAccents(value: string): string {

@@ -161,16 +161,26 @@ describe('matchCatalogInMemory (cascada completa de 3 niveles)', () => {
         brand: 'CONSUM',
         ean_barcode: '8414807514202',
       }),
+      mk({
+        id: 'bm1',
+        supermarket_slug: 'bm',
+        raw_name: 'Leche entera 1 l',
+        brand: 'BM',
+        ean_barcode: '8410128999999',
+      }),
     ]);
 
     const am = result.assignments.get('m1');
     const ad = result.assignments.get('d1');
     const ac = result.assignments.get('co1');
+    const ab = result.assignments.get('bm1');
     expect(am?.level).toBe(2);
     expect(ad?.level).toBe(2);
     expect(ac?.level).toBe(2);
+    expect(ab?.level).toBe(2);
     expect(am?.canonicalId).toBe(ad?.canonicalId);
     expect(ad?.canonicalId).toBe(ac?.canonicalId);
+    expect(ac?.canonicalId).toBe(ab?.canonicalId);
     expect(result.stats.threePlusSupermarketGroups).toBe(1);
   });
 

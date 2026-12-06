@@ -26,7 +26,7 @@ jobs:
   sync:
     name: Sync catalogs & match canonical products
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -75,6 +75,16 @@ jobs:
           fi
           npm run sync:dia -- $ARGS
 
+      - name: Sync BM Supermercados
+        id: bm
+        continue-on-error: true
+        run: |
+          ARGS="--cp=${POSTAL_CODE}"
+          if [ -n "$LIMIT_CATEGORIES" ]; then
+            ARGS="${ARGS} --limit-categories=${LIMIT_CATEGORIES}"
+          fi
+          npm run sync:bm -- $ARGS
+
       - name: Sync Consum
         id: consum
         continue-on-error: true
@@ -114,6 +124,7 @@ jobs:
             echo "| :--- | :--- |"
             echo "| Mercadona | \`${{ steps.mercadona.outcome }}\` |"
             echo "| Dia | \`${{ steps.dia.outcome }}\` |"
+            echo "| BM Supermercados | \`${{ steps.bm.outcome }}\` |"
             echo "| Consum | \`${{ steps.consum.outcome }}\` |"
             echo "| Emparejamiento (\`sync:match\`) | \`${{ steps.match.outcome }}\` |"
             echo "| Refresco de tendencias (\`sync:trends\`) | \`${{ steps.trends.outcome }}\` |"
@@ -130,12 +141,15 @@ jobs:
           if [ "${{ steps.dia.outcome }}" != "success" ]; then
             echo "::warning::Dia finalizó con estado ${{ steps.dia.outcome }}."
           fi
+          if [ "${{ steps.bm.outcome }}" != "success" ]; then
+            echo "::warning::BM Supermercados finalizó con estado ${{ steps.bm.outcome }}."
+          fi
           if [ "${{ steps.consum.outcome }}" != "success" ]; then
             echo "::warning::Consum finalizó con estado ${{ steps.consum.outcome }}."
           fi
 
-          if [ "${{ steps.mercadona.outcome }}" != "success" ] && [ "${{ steps.dia.outcome }}" != "success" ] && [ "${{ steps.consum.outcome }}" != "success" ]; then
-            echo "::error::Fallaron los 3 conectores de supermercado."
+          if [ "${{ steps.mercadona.outcome }}" != "success" ] && [ "${{ steps.dia.outcome }}" != "success" ] && [ "${{ steps.bm.outcome }}" != "success" ] && [ "${{ steps.consum.outcome }}" != "success" ]; then
+            echo "::error::Fallaron los 4 conectores de supermercado."
             exit 1
           fi
 

@@ -68,6 +68,10 @@ const SUPERMARKET_BADGES: Record<string, { badge: string; dot: string }> = {
     badge: 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/20',
     dot: 'bg-amber-600',
   },
+  bm: {
+    badge: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600/20',
+    dot: 'bg-indigo-600',
+  },
   carrefour: {
     badge: 'bg-sky-50 text-sky-800 ring-1 ring-sky-600/20',
     dot: 'bg-sky-600',

@@ -24,8 +24,9 @@ export const STALE_DATA_MS = 7 * 24 * 60 * 60 * 1000;
 const SUPERMARKET_ORDER: Record<string, number> = {
   mercadona: 0,
   dia: 1,
-  consum: 2,
-  carrefour: 3,
+  bm: 2,
+  consum: 3,
+  carrefour: 4,
 };
 
 export type SearchMode = 'empty' | 'ean' | 'text' | 'raw_name';

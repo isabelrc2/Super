@@ -90,6 +90,14 @@ export default async function HomePage({
         lastRecordedAt: null,
       },
       {
+        slug: 'bm',
+        name: 'BM Supermercados',
+        dataSource: 'direct_internal_api',
+        postalCode,
+        hasZone: false,
+        lastRecordedAt: null,
+      },
+      {
         slug: 'consum',
         name: 'Consum',
         dataSource: 'direct_internal_api',

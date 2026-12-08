@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS supermarkets (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   slug TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
-  data_source TEXT NOT NULL -- 'direct_internal_api' | 'third_party_aggregator'
+  data_source TEXT NOT NULL -- 'direct_internal_api' | 'third_party_aggregator' | 'hybrid_web_and_receipts'
 );
 
 INSERT INTO supermarkets (slug, name, data_source) VALUES
@@ -16,7 +16,9 @@ INSERT INTO supermarkets (slug, name, data_source) VALUES
   ('bm', 'BM Supermercados', 'direct_internal_api'),
   ('ahorramas', 'Ahorramas', 'direct_internal_api'),
   ('eci', 'El Corte Inglés', 'third_party_aggregator'),
-  ('alcampo', 'Alcampo', 'third_party_aggregator')
+  ('alcampo', 'Alcampo', 'third_party_aggregator'),
+  ('lidl', 'Lidl', 'hybrid_web_and_receipts'),
+  ('aldi', 'Aldi', 'hybrid_web_and_receipts')
 ON CONFLICT (slug) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS store_zones (
@@ -70,6 +72,16 @@ CREATE TABLE IF NOT EXISTS price_records (
   promo_type TEXT CHECK (promo_type IN ('none', '3x2', '2nd_50_pct', '2nd_70_pct', 'pack_discount')) DEFAULT 'none',
   promo_min_units INT DEFAULT 1 CHECK (promo_min_units >= 1),
   valid_until TIMESTAMPTZ,
+  data_origin TEXT NOT NULL DEFAULT 'ecommerce_api'
+    CHECK (data_origin IN (
+      'ecommerce_api',
+      'aggregator_apify',
+      'open_prices',
+      'web_catalog',
+      'weekly_offer',
+      'receipt_ocr',
+      'aisle_scanner'
+    )),
   source_updated_at TIMESTAMPTZ,
   recorded_at TIMESTAMPTZ DEFAULT now()
 );
@@ -411,6 +423,22 @@ CREATE TABLE IF NOT EXISTS public.product_nutrition (
 CREATE INDEX IF NOT EXISTS idx_nutrition_allergens ON public.product_nutrition USING GIN (allergens);
 CREATE INDEX IF NOT EXISTS idx_nutrition_diet_labels ON public.product_nutrition USING GIN (diet_labels);
 
+CREATE TABLE IF NOT EXISTS public.receipt_uploads (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  supermarket_id UUID NOT NULL REFERENCES public.supermarkets(id) ON DELETE CASCADE,
+  postal_code VARCHAR(5) NOT NULL DEFAULT '28010',
+  purchase_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  source_type TEXT NOT NULL CHECK (source_type IN ('digital_pdf', 'photo_ocr', 'manual_text')),
+  items_detected INT NOT NULL DEFAULT 0 CHECK (items_detected >= 0),
+  items_ingested INT NOT NULL DEFAULT 0 CHECK (items_ingested >= 0),
+  parsed_payload JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_receipt_uploads_user ON public.receipt_uploads(user_id);
+CREATE INDEX IF NOT EXISTS idx_receipt_uploads_supermarket ON public.receipt_uploads(supermarket_id);
+
 CREATE MATERIALIZED VIEW IF NOT EXISTS private.mv_product_price_trends AS
 WITH ranked_prices AS (
   SELECT
@@ -423,6 +451,7 @@ WITH ranked_prices AS (
     pr.promo_type,
     pr.promo_min_units,
     pr.valid_until,
+    pr.data_origin,
     pr.recorded_at,
     ROW_NUMBER() OVER (
       PARTITION BY pr.supermarket_product_id, pr.store_zone_id
@@ -472,7 +501,8 @@ SELECT
     AND curr.base_quantity < prev.base_quantity
     AND curr.price >= prev.price
   ) AS is_shrinkflation,
-  ROUND(((curr.base_quantity - prev.base_quantity) / NULLIF(prev.base_quantity, 0)) * 100, 2) AS quantity_delta_pct
+  ROUND(((curr.base_quantity - prev.base_quantity) / NULLIF(prev.base_quantity, 0)) * 100, 2) AS quantity_delta_pct,
+  curr.data_origin
 FROM ranked_prices curr
 LEFT JOIN ranked_prices prev
   ON curr.supermarket_product_id = prev.supermarket_product_id
@@ -517,7 +547,8 @@ RETURNS TABLE (
   is_recent_drop BOOLEAN,
   is_30d_low BOOLEAN,
   is_shrinkflation BOOLEAN,
-  quantity_delta_pct NUMERIC
+  quantity_delta_pct NUMERIC,
+  data_origin TEXT
 )
 LANGUAGE sql
 SECURITY INVOKER
@@ -545,7 +576,8 @@ AS $$
     mv.is_recent_drop,
     mv.is_30d_low,
     mv.is_shrinkflation,
-    mv.quantity_delta_pct
+    mv.quantity_delta_pct,
+    mv.data_origin
   FROM private.mv_product_price_trends mv
   JOIN public.store_zones sz ON sz.id = mv.store_zone_id
   WHERE sz.postal_code = target_postal_code
@@ -717,6 +749,7 @@ ALTER TABLE public.shopping_list_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shopping_list_sections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shopping_list_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.product_nutrition ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.receipt_uploads ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "own_user_profiles" ON public.user_profiles;
 CREATE POLICY "own_user_profiles" ON public.user_profiles
@@ -898,3 +931,18 @@ DROP POLICY IF EXISTS "public_read_nutrition" ON public.product_nutrition;
 CREATE POLICY "public_read_nutrition" ON public.product_nutrition
   FOR SELECT TO anon, authenticated
   USING (TRUE);
+
+DROP POLICY IF EXISTS "select_own_receipt_uploads" ON public.receipt_uploads;
+CREATE POLICY "select_own_receipt_uploads" ON public.receipt_uploads
+  FOR SELECT TO authenticated
+  USING ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "insert_own_receipt_uploads" ON public.receipt_uploads;
+CREATE POLICY "insert_own_receipt_uploads" ON public.receipt_uploads
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "delete_own_receipt_uploads" ON public.receipt_uploads;
+CREATE POLICY "delete_own_receipt_uploads" ON public.receipt_uploads
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = user_id);

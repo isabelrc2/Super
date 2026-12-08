@@ -1,0 +1,39 @@
+[
+  {
+    "productId": "CRF-APIFY-1001",
+    "title": "Leche entera Carrefour 1 L",
+    "brand": { "name": "Carrefour" },
+    "price": "0,95 €",
+    "pricePerUnit": "0,95 €/L",
+    "gtin13": "8431876210019",
+    "breadcrumbs": ["Alimentación", "Lácteos", "Leche"],
+    "productUrl": "https://www.carrefour.es/supermercado/leche-entera-carrefour-1-l/R-1001/p",
+    "images": ["https://static.carrefour.es/hd_350x_/img_pim_food/1001.jpg"],
+    "clubPrice": "0,89 €",
+    "promotion": "2ª unidad al 50%",
+    "scrapedAt": "2026-12-08T08:00:00.000Z"
+  },
+  {
+    "sku": "ALC-APIFY-2001",
+    "productName": "Aceite de oliva virgen extra Alcampo 1 L",
+    "brand": "Alcampo",
+    "currentPrice": 7.49,
+    "unitPrice": "7,49 € / L",
+    "ean": "8410191002001",
+    "category": "Aceites y vinagres",
+    "url": "https://www.compraonline.alcampo.es/products/aove-alcampo-1l/2001",
+    "imageUrl": "https://www.compraonline.alcampo.es/images/2001.jpg",
+    "scrapedAt": "2026-12-08T08:05:00.000Z"
+  },
+  {
+    "id": "ECI-APIFY-3001",
+    "name": "Macarrones El Corte Inglés 500 g",
+    "brand": "El Corte Inglés",
+    "offers": { "price": "1,15" },
+    "referencePrice": "0,23 €/100 g",
+    "barcode": "8433329030014",
+    "url": "https://www.elcorteingles.es/supermercado/01101180030014-macarrones-500-g/",
+    "image": "https://sgfm.elcorteingles.es/SGFM/dctm/MEDIA03/3001.jpg",
+    "scrapedAt": "2026-12-08T08:10:00.000Z"
+  }
+]

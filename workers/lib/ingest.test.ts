@@ -524,6 +524,42 @@ describe('ingestProducts (escritura diferencial 24 h y circuit breaker)', () => 
     expect(mock.priceInserts[0]?.[0]).toMatchObject({
       price: 1.5,
       base_quantity: 0.45,
+      data_origin: 'ecommerce_api',
+    });
+  });
+
+  it('propaga data_origin desde el producto o defaultDataOrigin en price_records', async () => {
+    const mock = createSupabaseMock();
+    const openPricesItem: RawSupermarketProduct = {
+      ...SAMPLE_PRODUCT,
+      externalId: 'op-1',
+      dataOrigin: 'open_prices',
+    };
+    const fallbackItem: RawSupermarketProduct = {
+      ...SAMPLE_PRODUCT,
+      externalId: 'op-2',
+    };
+
+    const result = await ingestProducts(
+      mock.client,
+      [openPricesItem, fallbackItem],
+      {
+        supermarketSlug: 'carrefour',
+        postalCode: '28010',
+        defaultDataOrigin: 'aggregator_apify',
+        now: NOW,
+      },
+    );
+
+    expect(result.status).toBe('ok');
+    expect(result.pricesInserted).toBe(2);
+    expect(mock.priceInserts[0]?.[0]).toMatchObject({
+      supermarket_product_id: 'prod-op-1',
+      data_origin: 'open_prices',
+    });
+    expect(mock.priceInserts[0]?.[1]).toMatchObject({
+      supermarket_product_id: 'prod-op-2',
+      data_origin: 'aggregator_apify',
     });
   });
 });

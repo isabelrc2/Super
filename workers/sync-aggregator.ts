@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import {
   getSupabaseAdminClient,
   isSupabaseAdminConfigured,
+  type DataOrigin,
   type PromoType,
   type SupermarketSlug,
   type TypedSupabaseClient,
@@ -28,6 +29,8 @@ import {
 
 const DEFAULT_POSTAL_CODE = '28010';
 const DEFAULT_MOCK_FILE = 'workers/mock-aggregator-sample.json';
+const APIFY_API_BASE = 'https://api.apify.com/v2';
+export const DEFAULT_APIFY_MAX_ITEMS = 400;
 const STALE_THRESHOLD_MS = 7 * 24 * 60 * 60 * 1000;
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -39,6 +42,18 @@ export const SUPPORTED_AGGREGATOR_SLUGS = [
 ] as const;
 export type AggregatorSupermarketSlug =
   (typeof SUPPORTED_AGGREGATOR_SLUGS)[number];
+export type AggregatorProvider = 'generic' | 'apify';
+
+export interface ApifySourceSpec {
+  kind: 'dataset' | 'task';
+  id: string;
+}
+
+const APIFY_SOURCE_ENV_KEYS: Record<AggregatorSupermarketSlug, string> = {
+  carrefour: 'APIFY_CARREFOUR_SOURCE',
+  eci: 'APIFY_ECI_SOURCE',
+  alcampo: 'APIFY_ALCAMPO_SOURCE',
+};
 
 export type { FetchLike };
 
@@ -73,6 +88,8 @@ export interface ExternalProductPayload {
 
 export type AggregatorCliOptions = {
   postalCode: string;
+  provider: AggregatorProvider;
+  maxItems?: number;
   mock: boolean;
   mockFile: string;
   dryRun: boolean;
@@ -180,6 +197,8 @@ export function normalizeAggregatorSlug(
  */
 export function parseAggregatorCliArgs(argv: string[]): AggregatorCliOptions {
   let postalCode = DEFAULT_POSTAL_CODE;
+  let provider: AggregatorProvider = 'generic';
+  let maxItems: number | undefined;
   let mock = false;
   let mockFile = DEFAULT_MOCK_FILE;
   let dryRun = false;
@@ -200,6 +219,29 @@ export function parseAggregatorCliArgs(argv: string[]): AggregatorCliOptions {
       }
       mock = true;
       mockFile = value;
+      continue;
+    }
+
+    if (arg.startsWith('--provider=')) {
+      const rawValue = arg.slice('--provider='.length).trim().toLowerCase();
+      if (rawValue !== 'generic' && rawValue !== 'apify') {
+        throw new Error(
+          `Proveedor no soportado en --provider: "${rawValue}". Permitidos: generic, apify.`,
+        );
+      }
+      provider = rawValue;
+      continue;
+    }
+
+    if (arg.startsWith('--max-items=')) {
+      const rawValue = arg.slice('--max-items='.length).trim();
+      const parsed = Number(rawValue);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 5000) {
+        throw new Error(
+          `--max-items inválido: "${rawValue}". Debe ser un entero entre 1 y 5000.`,
+        );
+      }
+      maxItems = parsed;
       continue;
     }
 
@@ -246,8 +288,13 @@ export function parseAggregatorCliArgs(argv: string[]): AggregatorCliOptions {
     }
   }
 
+  const effectiveMaxItems =
+    maxItems ?? (provider === 'apify' ? DEFAULT_APIFY_MAX_ITEMS : undefined);
+
   return {
     postalCode,
+    provider,
+    ...(effectiveMaxItems !== undefined ? { maxItems: effectiveMaxItems } : {}),
     mock,
     mockFile,
     dryRun,
@@ -257,33 +304,314 @@ export function parseAggregatorCliArgs(argv: string[]): AggregatorCliOptions {
   };
 }
 
-function extractPayloadArray(parsed: unknown): ExternalProductPayload[] {
+/**
+ * Parsea la especificación de fuente Apify (`dataset:<id>` o `task:<actorTaskId>`).
+ */
+export function parseApifySourceSpec(
+  raw: string | null | undefined,
+): ApifySourceSpec | null {
+  const value = raw?.trim();
+  if (!value) {
+    return null;
+  }
+  if (value.startsWith('dataset:')) {
+    const id = value.slice('dataset:'.length).trim();
+    return id ? { kind: 'dataset', id } : null;
+  }
+  if (value.startsWith('task:')) {
+    const id = value.slice('task:'.length).trim();
+    return id ? { kind: 'task', id } : null;
+  }
+  if (value.includes('~') || value.includes('/')) {
+    return { kind: 'task', id: value };
+  }
+  return { kind: 'dataset', id: value };
+}
+
+function parseFlexibleEuroNumber(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const match = value.replace(/\s+/g, ' ').match(/(\d+(?:[.,]\d+)?)/);
+  if (!match?.[1]) {
+    return null;
+  }
+  const parsed = Number(match[1].replace(',', '.'));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseUnitPriceAndFormat(value: unknown): {
+  unitPrice: number | null;
+  referenceFormat: string | null;
+} {
+  if (typeof value === 'number') {
+    return {
+      unitPrice: Number.isFinite(value) && value > 0 ? value : null,
+      referenceFormat: null,
+    };
+  }
+  if (typeof value !== 'string') {
+    return { unitPrice: null, referenceFormat: null };
+  }
+  const unitPrice = parseFlexibleEuroNumber(value);
+  const formatMatch = value.match(/\/\s*([0-9]*\s*[a-zA-Z.]+)/);
+  const referenceFormat = formatMatch?.[1]?.trim() || null;
+  return { unitPrice, referenceFormat };
+}
+
+function inferWave3SlugFromUrl(
+  url: string | null | undefined,
+): AggregatorSupermarketSlug | null {
+  if (!url) {
+    return null;
+  }
+  const lower = url.toLowerCase();
+  if (lower.includes('carrefour.es')) {
+    return 'carrefour';
+  }
+  if (lower.includes('alcampo.es')) {
+    return 'alcampo';
+  }
+  if (lower.includes('elcorteingles.es') || lower.includes('hipercor.es')) {
+    return 'eci';
+  }
+  return null;
+}
+
+function readStringField(
+  obj: Record<string, unknown>,
+  keys: readonly string[],
+): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return String(val);
+    }
+  }
+  return null;
+}
+
+/**
+ * Mapea un ítem JSON heterogéneo procedente de un Actor/Dataset de Apify
+ * al contrato interno `ExternalProductPayload`.
+ */
+export function mapApifyItemToExternalPayload(
+  raw: unknown,
+  defaultSlug?: AggregatorSupermarketSlug,
+): ExternalProductPayload | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const item = raw as Record<string, unknown>;
+
+  const url = readStringField(item, ['url', 'productUrl', 'link']);
+  const rawSlug = readStringField(item, [
+    'supermarket_slug',
+    'supermarket',
+    'store',
+    'retailer',
+  ]);
+  const slug =
+    normalizeAggregatorSlug(rawSlug) ??
+    inferWave3SlugFromUrl(url) ??
+    defaultSlug ??
+    null;
+  if (!slug) {
+    return null;
+  }
+
+  const rawName = readStringField(item, [
+    'raw_name',
+    'title',
+    'name',
+    'productName',
+    'heading',
+  ]);
+  if (!rawName) {
+    return null;
+  }
+
+  const rawEan = readStringField(item, [
+    'ean',
+    'gtin13',
+    'gtin',
+    'barcode',
+    'ean13',
+  ]);
+  const cleanedEan = rawEan ? rawEan.replace(/[\s-]+/g, '') : null;
+
+  let externalSku = readStringField(item, [
+    'external_sku',
+    'sku',
+    'productId',
+    'id',
+    'code',
+  ]);
+  if (!externalSku && cleanedEan) {
+    externalSku = cleanedEan;
+  }
+  if (!externalSku && url) {
+    const pathPart = url.replace(/\/+$/, '').split('/').pop()?.trim();
+    if (pathPart) {
+      externalSku = pathPart.slice(0, 80);
+    }
+  }
+  if (!externalSku) {
+    return null;
+  }
+
+  const offersObj =
+    item.offers && typeof item.offers === 'object'
+      ? (item.offers as Record<string, unknown>)
+      : null;
+  const price =
+    parseFlexibleEuroNumber(item.price) ??
+    parseFlexibleEuroNumber(item.currentPrice) ??
+    parseFlexibleEuroNumber(item.salesPrice) ??
+    parseFlexibleEuroNumber(item.offerPrice) ??
+    parseFlexibleEuroNumber(offersObj?.price);
+
+  const unitInfo =
+    parseUnitPriceAndFormat(item.unit_price) &&
+    parseUnitPriceAndFormat(item.unit_price).unitPrice !== null
+      ? parseUnitPriceAndFormat(item.unit_price)
+      : parseUnitPriceAndFormat(
+          item.unitPrice ?? item.pricePerUnit ?? item.referencePrice,
+        );
+
+  let brand: string | null = null;
+  if (typeof item.brand === 'string' && item.brand.trim()) {
+    brand = item.brand.trim();
+  } else if (
+    item.brand &&
+    typeof item.brand === 'object' &&
+    typeof (item.brand as { name?: unknown }).name === 'string'
+  ) {
+    brand = (item.brand as { name: string }).name.trim() || null;
+  }
+
+  let imageUrl = readStringField(item, ['image_url', 'imageUrl', 'image']);
+  if (!imageUrl && Array.isArray(item.images)) {
+    const firstImg = item.images.find(
+      (img): img is string => typeof img === 'string' && img.trim().length > 0,
+    );
+    imageUrl = firstImg?.trim() ?? null;
+  }
+
+  let categoryName = readStringField(item, ['category_name', 'category']);
+  if (!categoryName && Array.isArray(item.breadcrumbs)) {
+    const parts = item.breadcrumbs
+      .filter((b): b is string => typeof b === 'string' && b.trim().length > 0)
+      .map((b) => b.trim());
+    if (parts.length > 0) {
+      categoryName = parts.join(' > ');
+    }
+  } else if (!categoryName && typeof item.breadcrumbs === 'string') {
+    categoryName = item.breadcrumbs.trim() || null;
+  }
+
+  const packSizeText = readStringField(item, [
+    'pack_size_text',
+    'packSize',
+    'format',
+    'weight',
+    'quantity',
+  ]);
+  const loyaltyPrice =
+    parseFlexibleEuroNumber(item.loyalty_price) ??
+    parseFlexibleEuroNumber(item.loyaltyPrice) ??
+    parseFlexibleEuroNumber(item.clubPrice);
+  const promoText = readStringField(item, [
+    'promo_text',
+    'promoText',
+    'promotion',
+    'badge',
+  ]);
+  const lastUpdated = readStringField(item, [
+    'last_updated',
+    'scrapedAt',
+    'timestamp',
+    'updatedAt',
+  ]);
+
+  return {
+    external_sku: externalSku,
+    supermarket_slug: slug,
+    ean: cleanedEan,
+    raw_name: rawName,
+    brand,
+    price,
+    unit_price: unitInfo.unitPrice,
+    reference_format:
+      readStringField(item, ['reference_format', 'unit_type', 'unitType']) ??
+      unitInfo.referenceFormat,
+    pack_size_text: packSizeText,
+    category_name: categoryName,
+    image_url: imageUrl,
+    url,
+    loyalty_price: loyaltyPrice,
+    promo_text: promoText,
+    last_updated: lastUpdated,
+  };
+}
+
+function extractUnknownArray(parsed: unknown): unknown[] {
   if (Array.isArray(parsed)) {
-    return parsed as ExternalProductPayload[];
+    return parsed;
   }
   if (parsed && typeof parsed === 'object') {
-    const obj = parsed as { products?: unknown; data?: unknown };
+    const obj = parsed as { products?: unknown; data?: unknown; items?: unknown };
     if (Array.isArray(obj.products)) {
-      return obj.products as ExternalProductPayload[];
+      return obj.products;
     }
     if (Array.isArray(obj.data)) {
-      return obj.data as ExternalProductPayload[];
+      return obj.data;
+    }
+    if (Array.isArray(obj.items)) {
+      return obj.items;
     }
   }
   throw new Error(
-    'El payload del agregador debe ser un array JSON o un objeto con clave "products"/"data".',
+    'El payload del agregador debe ser un array JSON o un objeto con clave "products"/"data"/"items".',
   );
 }
 
 /**
- * Obtiene los productos desde el archivo mock local (`--mock`) o desde la API del agregador
- * con reintentos exponenciales ante HTTP 429/5xx (`fetchWithRetry`).
+ * Devuelve las cadenas Oleada 3 configuradas con fuente Apify en variables de entorno.
+ */
+export function resolveConfiguredApifySlugs(
+  targetSlugs: readonly AggregatorSupermarketSlug[],
+  env: Record<string, string | undefined> = process.env,
+): Array<{ slug: AggregatorSupermarketSlug; spec: ApifySourceSpec }> {
+  const configured: Array<{ slug: AggregatorSupermarketSlug; spec: ApifySourceSpec }> =
+    [];
+  for (const slug of targetSlugs) {
+    const spec = parseApifySourceSpec(env[APIFY_SOURCE_ENV_KEYS[slug]]);
+    if (spec) {
+      configured.push({ slug, spec });
+    }
+  }
+  return configured;
+}
+
+/**
+ * Obtiene los productos desde el archivo mock local (`--mock`), desde Apify Free Tier (`--provider=apify`)
+ * o desde la API genérica del agregador con reintentos exponenciales ante HTTP 429/5xx (`fetchWithRetry`).
  */
 export async function fetchAggregatorPayloads(
   options: Pick<
     AggregatorCliOptions,
     'postalCode' | 'mock' | 'mockFile' | 'supermarket'
-  >,
+  > & {
+    provider?: AggregatorProvider;
+    maxItems?: number;
+  },
   deps: {
     fetchFn?: FetchLike;
     sleepFn?: SleepLike;
@@ -292,15 +620,96 @@ export async function fetchAggregatorPayloads(
     logger?: Pick<Console, 'warn'>;
   } = {},
 ): Promise<ExternalProductPayload[]> {
+  const provider = options.provider ?? 'generic';
+  const maxItems =
+    options.maxItems ??
+    (provider === 'apify' ? DEFAULT_APIFY_MAX_ITEMS : undefined);
+
   if (options.mock) {
     const reader =
       deps.readFileFn ??
       ((filePath: string) => readFile(resolve(filePath), 'utf8'));
     const rawJson = await reader(options.mockFile);
-    return extractPayloadArray(JSON.parse(rawJson));
+    const items = extractUnknownArray(JSON.parse(rawJson));
+    if (provider === 'apify') {
+      const mapped = items
+        .map((item) => mapApifyItemToExternalPayload(item, options.supermarket))
+        .filter((item): item is ExternalProductPayload => item !== null);
+      return maxItems !== undefined ? mapped.slice(0, maxItems) : mapped;
+    }
+    const payloads = items as ExternalProductPayload[];
+    return maxItems !== undefined ? payloads.slice(0, maxItems) : payloads;
   }
 
   const env = deps.env ?? process.env;
+
+  if (provider === 'apify') {
+    const apifyToken = env.APIFY_API_TOKEN?.trim();
+    if (!apifyToken) {
+      throw new AggregatorConfigError(
+        'Falta APIFY_API_TOKEN en .env.local o GitHub Secrets. Configura el plan gratuito de Apify (sin tarjeta, $5/mes gratis) según PLAN-FASE4.md o ejecuta con --mock-file=... --dry-run.',
+      );
+    }
+
+    const requestedSlugs: AggregatorSupermarketSlug[] = options.supermarket
+      ? [options.supermarket]
+      : [...SUPPORTED_AGGREGATOR_SLUGS];
+    const configuredSources = resolveConfiguredApifySlugs(requestedSlugs, env);
+
+    if (configuredSources.length === 0) {
+      throw new AggregatorConfigError(
+        `No hay fuentes Apify configuradas (${requestedSlugs
+          .map((s) => APIFY_SOURCE_ENV_KEYS[s])
+          .join(', ')}). Define al menos una como dataset:<id> o task:<id>.`,
+      );
+    }
+
+    const limit = maxItems ?? DEFAULT_APIFY_MAX_ITEMS;
+    const allPayloads: ExternalProductPayload[] = [];
+
+    for (const { slug, spec } of configuredSources) {
+      const isTask = spec.kind === 'task';
+      const endpoint = isTask
+        ? `${APIFY_API_BASE}/actor-tasks/${encodeURIComponent(spec.id)}/run-sync-get-dataset-items?clean=true&format=json&limit=${limit}`
+        : `${APIFY_API_BASE}/datasets/${encodeURIComponent(spec.id)}/items?clean=true&format=json&limit=${limit}`;
+
+      const response = await fetchWithRetry(
+        endpoint,
+        {
+          method: isTask ? 'POST' : 'GET',
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': USER_AGENT,
+            Authorization: `Bearer ${apifyToken}`,
+          },
+        },
+        {
+          fetchFn: deps.fetchFn,
+          sleepFn: deps.sleepFn,
+          logger: deps.logger,
+          label: `Apify (${slug}/${spec.kind})`,
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          `Apify respondió HTTP ${response.status} para ${slug} (${spec.kind}:${spec.id})`,
+        );
+      }
+
+      const parsed: unknown = await response.json();
+      const rawItems = extractUnknownArray(parsed).slice(0, limit);
+      for (const rawItem of rawItems) {
+        const mapped = mapApifyItemToExternalPayload(rawItem, slug);
+        if (mapped) {
+          allPayloads.push(mapped);
+        }
+      }
+    }
+
+    return allPayloads;
+  }
+
   const baseUrl = env.AGGREGATOR_API_BASE_URL?.trim();
   const apiKey = env.AGGREGATOR_API_KEY?.trim();
 
@@ -343,7 +752,8 @@ export async function fetchAggregatorPayloads(
   }
 
   const parsed: unknown = await response.json();
-  return extractPayloadArray(parsed);
+  const payloads = extractUnknownArray(parsed) as ExternalProductPayload[];
+  return maxItems !== undefined ? payloads.slice(0, maxItems) : payloads;
 }
 
 function resolvePromoFields(item: ExternalProductPayload): {
@@ -390,11 +800,13 @@ export function auditAndMapAggregatorProducts(
     now?: Date;
     discardStale?: boolean;
     supermarket?: AggregatorSupermarketSlug;
+    dataOrigin?: DataOrigin;
   } = {},
 ): AggregatorAuditResult {
   const now = options.now ?? new Date();
   const discardStale = options.discardStale ?? false;
   const postalCode = options.postalCode ?? DEFAULT_POSTAL_CODE;
+  const dataOrigin: DataOrigin = options.dataOrigin ?? 'ecommerce_api';
 
   let discardedNullPrice = 0;
   let discardedInvalid = 0;
@@ -514,6 +926,7 @@ export function auditAndMapAggregatorProducts(
       productUrl,
       postalCode,
       sourceUpdatedAt,
+      dataOrigin,
       ...(loyaltyPrice !== null ? { loyaltyPrice } : {}),
       ...(promoType !== null ? { promoType } : {}),
       ...(promoMinUnits !== null ? { promoMinUnits } : {}),
@@ -547,6 +960,7 @@ export async function persistAggregatorProducts(
     targetSupermarkets?: readonly AggregatorSupermarketSlug[];
     receivedBySlug?: Partial<Record<AggregatorSupermarketSlug, number>>;
     forcePrices?: boolean;
+    defaultDataOrigin?: DataOrigin;
     now?: Date;
   },
 ): Promise<IngestResult[]> {
@@ -581,6 +995,7 @@ export async function persistAggregatorProducts(
       externalStoreId: `aggregator:${slug}:${params.postalCode}`,
       productsFetched,
       forcePrices: params.forcePrices,
+      defaultDataOrigin: params.defaultDataOrigin,
       now: params.now,
     });
     results.push(result);
@@ -594,7 +1009,9 @@ export async function persistAggregatorProducts(
  * (`carrefour`, `eci`, `alcampo`) delegando la persistencia en `workers/lib/ingest.ts`.
  */
 export async function runAggregatorSync(
-  options: AggregatorCliOptions,
+  options: Omit<AggregatorCliOptions, 'provider'> & {
+    provider?: AggregatorProvider;
+  },
   deps: {
     fetchFn?: FetchLike;
     sleepFn?: SleepLike;
@@ -607,19 +1024,34 @@ export async function runAggregatorSync(
 ): Promise<AggregatorSyncSummary> {
   const logger = deps.logger ?? console;
   const now = deps.now ?? new Date();
-  const targetSupermarkets: AggregatorSupermarketSlug[] = options.supermarket
+  const provider: AggregatorProvider = options.provider ?? 'generic';
+  const dataOrigin: DataOrigin =
+    provider === 'apify' ? 'aggregator_apify' : 'ecommerce_api';
+  const requestedSupermarkets: AggregatorSupermarketSlug[] = options.supermarket
     ? [options.supermarket]
     : [...SUPPORTED_AGGREGATOR_SLUGS];
+  const targetSupermarkets: AggregatorSupermarketSlug[] =
+    provider === 'apify' && !options.mock
+      ? resolveConfiguredApifySlugs(
+          requestedSupermarkets,
+          deps.env ?? process.env,
+        ).map((s) => s.slug)
+      : requestedSupermarkets;
+  const effectiveTargets =
+    targetSupermarkets.length > 0 ? targetSupermarkets : requestedSupermarkets;
 
   let payloads: ExternalProductPayload[];
   try {
-    payloads = await fetchAggregatorPayloads(options, {
-      fetchFn: deps.fetchFn,
-      sleepFn: deps.sleepFn,
-      env: deps.env,
-      readFileFn: deps.readFileFn,
-      logger,
-    });
+    payloads = await fetchAggregatorPayloads(
+      { ...options, provider },
+      {
+        fetchFn: deps.fetchFn,
+        sleepFn: deps.sleepFn,
+        env: deps.env,
+        readFileFn: deps.readFileFn,
+        logger,
+      },
+    );
   } catch (error: unknown) {
     const isConfigError = error instanceof AggregatorConfigError;
     if (!options.dryRun && !options.mock && !isConfigError) {
@@ -630,7 +1062,7 @@ export async function runAggregatorSync(
           deps.supabase ??
           (isSupabaseAdminConfigured() ? getSupabaseAdminClient() : null);
         if (supabase) {
-          for (const slug of targetSupermarkets) {
+          for (const slug of effectiveTargets) {
             await recordFailedSyncRun(supabase, {
               supermarketSlug: slug,
               postalCode: options.postalCode,
@@ -652,10 +1084,13 @@ export async function runAggregatorSync(
     now,
     discardStale: options.discardStale,
     supermarket: options.supermarket,
+    dataOrigin,
   });
 
   logger.log(
-    `[Agregador] Origen=${options.mock ? `mock (${options.mockFile})` : 'api'} | CP=${options.postalCode} | Cadenas=${targetSupermarkets.join(',')}`,
+    `[Agregador] Proveedor=${provider} | Origen=${options.mock ? `mock (${options.mockFile})` : 'api'} | CP=${options.postalCode} | Cadenas=${effectiveTargets.join(',')}${
+      options.maxItems ? ` | Tope=${options.maxItems}` : ''
+    }`,
   );
   logger.log(
     `[Agregador] Auditoría -> total_recibidos=${audit.totalReceived}, descartados_price_null=${audit.discardedNullPrice}, descartados_invalidos=${audit.discardedInvalid}, desactualizados_>7d=${audit.staleOver7Days}${
@@ -676,9 +1111,10 @@ export async function runAggregatorSync(
     persistence = await persistAggregatorProducts(supabase, {
       postalCode: options.postalCode,
       rawProducts: audit.rawProducts,
-      targetSupermarkets,
+      targetSupermarkets: effectiveTargets,
       receivedBySlug: audit.receivedBySlug,
       forcePrices: options.forcePrices,
+      defaultDataOrigin: dataOrigin,
       now,
     });
 
@@ -699,7 +1135,7 @@ export async function runAggregatorSync(
     source: options.mock ? 'mock' : 'api',
     postalCode: options.postalCode,
     dryRun: options.dryRun,
-    targetSupermarkets,
+    targetSupermarkets: effectiveTargets,
     audit,
     persistence,
   };

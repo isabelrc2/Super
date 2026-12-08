@@ -69,6 +69,11 @@ export const LOYALTY_CARD_OPTIONS: readonly LoyaltyCardOption[] = [
     label: 'Tarjeta El Corte Inglés',
     supermarketSlug: 'eci',
   },
+  {
+    code: 'lidl_plus',
+    label: 'Lidl Plus',
+    supermarketSlug: 'lidl',
+  },
 ] as const;
 
 export const PROMO_TYPE_META: Record<
@@ -403,7 +408,11 @@ export function hasLoyaltyCardForSupermarket(
     if (!card) {
       continue;
     }
-    if (card === slug || card.endsWith(`_${slug}`)) {
+    if (
+      card === slug ||
+      card.endsWith(`_${slug}`) ||
+      card.startsWith(`${slug}_`)
+    ) {
       return true;
     }
   }

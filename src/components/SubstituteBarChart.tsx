@@ -66,6 +66,16 @@ const MARKET_BAR_STYLES: Record<
     dot: 'bg-teal-600',
     bar: 'bg-teal-500/80',
   },
+  lidl: {
+    badge: 'bg-blue-50 text-blue-800 ring-1 ring-blue-600/20',
+    dot: 'bg-blue-600',
+    bar: 'bg-blue-500/80',
+  },
+  aldi: {
+    badge: 'bg-cyan-50 text-cyan-800 ring-1 ring-cyan-600/20',
+    dot: 'bg-cyan-600',
+    bar: 'bg-cyan-500/80',
+  },
 };
 
 function getMarketStyle(slug: string) {

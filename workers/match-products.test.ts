@@ -192,6 +192,18 @@ describe('matchCatalogInMemory (cascada completa de 3 niveles)', () => {
         raw_name: 'Leche entera El Corte Inglés brik 1 L',
         brand: 'El Corte Inglés',
       }),
+      mk({
+        id: 'lidl1',
+        supermarket_slug: 'lidl',
+        raw_name: 'Leche entera Milbona brik 1 L',
+        brand: 'Milbona',
+      }),
+      mk({
+        id: 'aldi1',
+        supermarket_slug: 'aldi',
+        raw_name: 'Leche entera Milsani brik 1 L',
+        brand: 'Milsani',
+      }),
     ]);
 
     const am = result.assignments.get('m1');
@@ -202,6 +214,8 @@ describe('matchCatalogInMemory (cascada completa de 3 niveles)', () => {
     const acrf = result.assignments.get('crf1');
     const aalc = result.assignments.get('alc1');
     const aeci = result.assignments.get('eci1');
+    const alidl = result.assignments.get('lidl1');
+    const aaldi = result.assignments.get('aldi1');
     expect(am?.level).toBe(2);
     expect(ad?.level).toBe(2);
     expect(ac?.level).toBe(2);
@@ -210,6 +224,8 @@ describe('matchCatalogInMemory (cascada completa de 3 niveles)', () => {
     expect(acrf?.level).toBe(2);
     expect(aalc?.level).toBe(2);
     expect(aeci?.level).toBe(2);
+    expect(alidl?.level).toBe(2);
+    expect(aaldi?.level).toBe(2);
     expect(am?.canonicalId).toBe(ad?.canonicalId);
     expect(ad?.canonicalId).toBe(ac?.canonicalId);
     expect(ac?.canonicalId).toBe(ab?.canonicalId);
@@ -217,6 +233,8 @@ describe('matchCatalogInMemory (cascada completa de 3 niveles)', () => {
     expect(aa?.canonicalId).toBe(acrf?.canonicalId);
     expect(acrf?.canonicalId).toBe(aalc?.canonicalId);
     expect(aalc?.canonicalId).toBe(aeci?.canonicalId);
+    expect(aeci?.canonicalId).toBe(alidl?.canonicalId);
+    expect(alidl?.canonicalId).toBe(aaldi?.canonicalId);
     expect(result.stats.threePlusSupermarketGroups).toBe(1);
   });
 

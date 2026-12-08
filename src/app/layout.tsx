@@ -6,7 +6,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Super · Comparador y Radar de Precios de Supermercados (ES)',
   description:
-    'Comparador de precios unitarios, radar de bajadas y detector de reduflación en Mercadona, Dia, BM Supermercados, Ahorramas, Consum, Carrefour, Alcampo y El Corte Inglés por código postal.',
+    'Comparador de precios unitarios, radar de bajadas y detector de reduflación en Mercadona, Dia, BM Supermercados, Ahorramas, Consum, Carrefour, Alcampo, El Corte Inglés, Lidl y Aldi por código postal.',
 };
 
 export default function RootLayout({

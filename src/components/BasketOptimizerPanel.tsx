@@ -33,6 +33,8 @@ const MARKET_BADGES: Record<string, string> = {
   ahorramas: 'bg-orange-50 text-orange-800 ring-1 ring-orange-600/20',
   alcampo: 'bg-violet-50 text-violet-800 ring-1 ring-violet-600/20',
   eci: 'bg-teal-50 text-teal-800 ring-1 ring-teal-600/20',
+  lidl: 'bg-blue-50 text-blue-800 ring-1 ring-blue-600/20',
+  aldi: 'bg-cyan-50 text-cyan-800 ring-1 ring-cyan-600/20',
 };
 
 function formatEuroEs(value: number | null): string {

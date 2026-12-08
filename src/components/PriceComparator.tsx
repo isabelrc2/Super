@@ -15,11 +15,12 @@ import {
   formatDietLabelEs,
   type NutriscoreGrade,
 } from '@/lib/nutrition-service';
-import type {
-  FreshnessItem,
-  SearchCanonicalGroup,
-  SearchProductItem,
-  SearchResponse,
+import {
+  formatDataOriginLabel,
+  type FreshnessItem,
+  type SearchCanonicalGroup,
+  type SearchProductItem,
+  type SearchResponse,
 } from '@/lib/search-service';
 import type { QualityTier } from '@/lib/supabase';
 
@@ -84,6 +85,16 @@ const SUPERMARKET_STYLES: Record<
     dot: 'bg-teal-600',
     accent: 'border-teal-200',
   },
+  lidl: {
+    badge: 'bg-blue-50 text-blue-800 ring-1 ring-blue-600/20',
+    dot: 'bg-blue-600',
+    accent: 'border-blue-200',
+  },
+  aldi: {
+    badge: 'bg-cyan-50 text-cyan-800 ring-1 ring-cyan-600/20',
+    dot: 'bg-cyan-600',
+    accent: 'border-cyan-200',
+  },
 };
 
 function getSupermarketStyle(slug: string) {
@@ -102,6 +113,9 @@ function formatDataSourceLabel(source: string): string {
   }
   if (source === 'third_party_aggregator') {
     return 'Agregador Externo';
+  }
+  if (source === 'hybrid_web_and_receipts') {
+    return 'Web + Open Prices + Tickets';
   }
   return source;
 }
@@ -729,7 +743,7 @@ export default function PriceComparator({
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
           Compara precios reales por unidad en{' '}
           <strong className="font-semibold text-stone-800">
-            Mercadona, Dia, BM Supermercados, Ahorramas, Consum, Carrefour, Alcampo y El Corte Inglés
+            Mercadona, Dia, BM Supermercados, Ahorramas, Consum, Carrefour, Alcampo, El Corte Inglés, Lidl y Aldi
           </strong>{' '}
           según tu código postal, verificando frescura de ingesta y antigüedad
           de cada fuente.
@@ -746,7 +760,7 @@ export default function PriceComparator({
             Última sincronización verificada (sync_runs)
           </span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {data.freshness.map((item: FreshnessItem) => {
             const style = getSupermarketStyle(item.slug);
             const active = Boolean(item.lastRecordedAt);
@@ -1336,6 +1350,13 @@ export default function PriceComparator({
                                   Verificar en tienda ↗
                                 </a>
                               )}
+                              {item.dataOrigin &&
+                                item.dataOrigin !== 'ecommerce_api' &&
+                                formatDataOriginLabel(item.dataOrigin) && (
+                                  <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700 ring-1 ring-stone-300/80">
+                                    {formatDataOriginLabel(item.dataOrigin)}
+                                  </span>
+                                )}
                               {item.isStale && (
                                 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
                                   &gt; 7 días

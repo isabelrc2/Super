@@ -10,6 +10,7 @@ import {
 } from '@/lib/search-service';
 import {
   getSupabaseClient,
+  type DataOrigin,
   type DataSource,
   type ProductPriceTrendRow,
   type PromoType,
@@ -60,6 +61,7 @@ export type EanStoreOffer = {
   promoType: PromoType | string | null;
   promoMinUnits: number | null;
   validUntil: string | null;
+  dataOrigin?: DataOrigin | string | null;
   recordedAt: string | null;
   sourceUpdatedAt: string | null;
   effectiveUpdatedAt: string | null;
@@ -484,6 +486,7 @@ export async function lookupProductByEan(
       promo_type: string | null;
       promo_min_units: number | null;
       valid_until: string | null;
+      data_origin?: DataOrigin | string | null;
       source_updated_at: string | null;
       recorded_at: string | null;
     }
@@ -500,7 +503,7 @@ export async function lookupProductByEan(
       supabase
         .from('price_records')
         .select(
-          'id, supermarket_product_id, store_zone_id, price, unit_price, loyalty_price, promo_type, promo_min_units, valid_until, source_updated_at, recorded_at',
+          'id, supermarket_product_id, store_zone_id, price, unit_price, loyalty_price, promo_type, promo_min_units, valid_until, data_origin, source_updated_at, recorded_at',
         )
         .in('store_zone_id', activeZoneIds)
         .in('supermarket_product_id', allProductIds)
@@ -625,6 +628,7 @@ export async function lookupProductByEan(
         toFiniteNumber(latest.promo_min_units) ??
         toFiniteNumber(trend?.promo_min_units),
       validUntil: latest.valid_until ?? trend?.valid_until ?? null,
+      dataOrigin: latest.data_origin ?? trend?.data_origin ?? null,
       recordedAt: latest.recorded_at,
       sourceUpdatedAt: latest.source_updated_at,
       effectiveUpdatedAt,

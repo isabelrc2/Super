@@ -1,0 +1,113 @@
+name: Sync Wave 3 Weekly (Apify Free Tier)
+
+on:
+  schedule:
+    # Domingos 04:23 UTC (05:23 CET / 06:23 CEST) -> ejecución semanal para mantenerse dentro del bono gratuito de $5/mes de Apify
+    - cron: '23 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      postal_code:
+        description: 'Código postal de 5 dígitos'
+        required: false
+        default: '28010'
+        type: string
+      max_items:
+        description: 'Tope máximo de ítems por supermercado (presupuesto Apify Free Tier)'
+        required: false
+        default: '400'
+        type: string
+      supermarket:
+        description: 'Filtro opcional de cadena (carrefour, alcampo, eci; vacío = todas las configuradas)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: sync-prices
+  cancel-in-progress: false
+
+jobs:
+  sync-wave3-apify:
+    name: Weekly Wave 3 sync via Apify Free Tier
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+      APIFY_CARREFOUR_SOURCE: ${{ secrets.APIFY_CARREFOUR_SOURCE }}
+      APIFY_ALCAMPO_SOURCE: ${{ secrets.APIFY_ALCAMPO_SOURCE }}
+      APIFY_ECI_SOURCE: ${{ secrets.APIFY_ECI_SOURCE }}
+      POSTAL_CODE: ${{ inputs.postal_code || '28010' }}
+      MAX_ITEMS: ${{ inputs.max_items || '400' }}
+      SUPERMARKET: ${{ inputs.supermarket || '' }}
+
+    steps:
+      - name: Check Apify Free Tier configuration
+        id: check_apify
+        run: |
+          if [ -z "$APIFY_API_TOKEN" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Sincronización semanal Oleada 3 (Apify Free Tier)"
+              echo ""
+              echo "Omitida limpiamente: \`APIFY_API_TOKEN\` no está configurado en GitHub Secrets."
+              echo "Para activarla a coste 0 €/mes sin tarjeta, sigue la guía de \`PLAN-FASE4.md\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        if: steps.check_apify.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        if: steps.check_apify.outputs.enabled == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.check_apify.outputs.enabled == 'true'
+        run: npm ci
+
+      - name: Sync Wave 3 via Apify Free Tier
+        id: apify
+        if: steps.check_apify.outputs.enabled == 'true'
+        continue-on-error: true
+        run: |
+          ARGS="--provider=apify --cp=${POSTAL_CODE} --max-items=${MAX_ITEMS}"
+          if [ -n "$SUPERMARKET" ]; then
+            ARGS="${ARGS} --supermarket=${SUPERMARKET}"
+          fi
+          npm run sync:aggregator -- $ARGS
+
+      - name: Match canonical products
+        id: match
+        if: steps.check_apify.outputs.enabled == 'true' && steps.apify.outcome == 'success'
+        run: npm run sync:match
+
+      - name: Refresh price trends materialized view
+        id: trends
+        if: steps.check_apify.outputs.enabled == 'true' && steps.apify.outcome == 'success'
+        run: npm run sync:trends
+
+      - name: Publish weekly summary
+        if: always() && steps.check_apify.outputs.enabled == 'true'
+        run: |
+          {
+            echo "## Resumen semanal Oleada 3 · Apify Free Tier (CP ${POSTAL_CODE}, tope ${MAX_ITEMS} ítems/cadena)"
+            echo ""
+            echo "| Etapa | Resultado |"
+            echo "| :--- | :--- |"
+            echo "| Apify Free Tier (\`sync:aggregator --provider=apify\`) | \`${{ steps.apify.outcome }}\` |"
+            echo "| Emparejamiento (\`sync:match\`) | \`${{ steps.match.outcome }}\` |"
+            echo "| Refresco de tendencias (\`sync:trends\`) | \`${{ steps.trends.outcome }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${{ steps.apify.outcome }}" != "success" ]; then
+            echo "::warning::La ingesta semanal de Apify finalizó con estado ${{ steps.apify.outcome }}."
+          fi

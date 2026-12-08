@@ -114,6 +114,12 @@ jobs:
         run: |
           npm run sync:aggregator -- --cp="${POSTAL_CODE}"
 
+      - name: Sync Open Prices (Carrefour, Alcampo, ECI, Lidl, Aldi)
+        id: open_prices
+        continue-on-error: true
+        run: |
+          npm run sync:open-prices -- --cp="${POSTAL_CODE}"
+
       - name: Match canonical products
         id: match
         run: npm run sync:match
@@ -147,6 +153,7 @@ jobs:
             echo "| Ahorramas | \`${{ steps.ahorramas.outcome }}\` |"
             echo "| Consum | \`${{ steps.consum.outcome }}\` |"
             echo "| Oleada 3 Agregador (Carrefour / ECI / Alcampo) | \`${{ steps.aggregator.outcome }}\` |"
+            echo "| Open Prices API (Carrefour / Alcampo / ECI / Lidl / Aldi) | \`${{ steps.open_prices.outcome }}\` |"
             echo "| Emparejamiento (\`sync:match\`) | \`${{ steps.match.outcome }}\` |"
             echo "| Refresco de tendencias (\`sync:trends\`) | \`${{ steps.trends.outcome }}\` |"
             echo "| Nutrición Open Food Facts (\`sync:nutrition\`) | \`${{ steps.nutrition.outcome }}\` |"
@@ -173,6 +180,9 @@ jobs:
           fi
           if [ "${{ steps.aggregator.outcome }}" = "failure" ]; then
             echo "::warning::Agregador Oleada 3 finalizó con estado failure."
+          fi
+          if [ "${{ steps.open_prices.outcome }}" = "failure" ]; then
+            echo "::warning::Open Prices API finalizó con estado failure."
           fi
 
           if [ "${{ steps.mercadona.outcome }}" != "success" ] && [ "${{ steps.dia.outcome }}" != "success" ] && [ "${{ steps.bm.outcome }}" != "success" ] && [ "${{ steps.ahorramas.outcome }}" != "success" ] && [ "${{ steps.consum.outcome }}" != "success" ] && [ "${{ steps.aggregator.outcome }}" != "success" ]; then

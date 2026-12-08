@@ -92,6 +92,8 @@ describe('hasLoyaltyCardForSupermarket y computeEstimatedWeightKg', () => {
     expect(
       hasLoyaltyCardForSupermarket(['el_club_carrefour'], 'carrefour'),
     ).toBe(true);
+    expect(hasLoyaltyCardForSupermarket(['lidl_plus'], 'lidl')).toBe(true);
+    expect(hasLoyaltyCardForSupermarket(['lidl_plus'], 'aldi')).toBe(false);
     expect(hasLoyaltyCardForSupermarket(['club_dia'], 'consum')).toBe(false);
     expect(hasLoyaltyCardForSupermarket([], 'dia')).toBe(false);
   });

@@ -15,6 +15,7 @@ import {
 } from '@/lib/search-service';
 import {
   getSupabaseClient,
+  type DataOrigin,
   type ProductPriceTrendRow,
   type PromoType,
   type QualityTier,
@@ -61,6 +62,7 @@ export type TrendRadarItem = {
   promoType: PromoType | string | null;
   promoMinUnits: number | null;
   validUntil: string | null;
+  dataOrigin?: DataOrigin | string | null;
   lastUpdatedAt: string;
   supermarket: {
     slug: SupermarketSlug | string;
@@ -281,6 +283,7 @@ export function mapTrendRowsToRadarItems(params: {
       promoType: row.promo_type ?? 'none',
       promoMinUnits: toFiniteNumber(row.promo_min_units),
       validUntil: row.valid_until ?? null,
+      dataOrigin: row.data_origin ?? null,
       lastUpdatedAt: row.last_updated_at,
       supermarket: {
         slug: market.slug,

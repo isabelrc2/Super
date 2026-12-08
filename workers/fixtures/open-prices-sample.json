@@ -1,0 +1,249 @@
+{
+  "items": [
+    {
+      "id": 900101,
+      "product_code": "8410100001012",
+      "product_name": null,
+      "price": 1.15,
+      "price_is_discounted": false,
+      "price_without_discount": null,
+      "discount_type": null,
+      "currency": "EUR",
+      "date": "2026-12-05",
+      "created": "2026-12-05T10:15:00Z",
+      "location_id": 5300,
+      "location": {
+        "id": 5300,
+        "type": "OSM",
+        "osm_name": "Carrefour Market",
+        "osm_brand": "Carrefour Market",
+        "osm_display_name": "Carrefour Market, Chamberí, Madrid, Comunidad de Madrid, 28010, España",
+        "osm_address_postcode": "28010",
+        "osm_address_city": "Madrid",
+        "osm_address_country_code": "ES"
+      },
+      "product": {
+        "code": "8410100001012",
+        "product_name": "Leche entera clásica",
+        "brands": "Central Lechera Asturiana",
+        "quantity": "1 L",
+        "product_quantity": 1000,
+        "product_quantity_unit": "ml",
+        "image_url": "https://images.openfoodfacts.org/images/products/841/010/000/1012/front_es.400.jpg"
+      }
+    },
+    {
+      "id": 900102,
+      "product_code": "8410100001012",
+      "product_name": null,
+      "price": 1.29,
+      "price_is_discounted": false,
+      "price_without_discount": null,
+      "discount_type": null,
+      "currency": "EUR",
+      "date": "2026-12-06",
+      "created": "2026-12-06T09:00:00Z",
+      "location_id": 6181,
+      "location": {
+        "id": 6181,
+        "type": "OSM",
+        "osm_name": "Carrefour",
+        "osm_brand": "Carrefour",
+        "osm_display_name": "Carrefour, Olot, Girona, España",
+        "osm_address_postcode": "17800",
+        "osm_address_city": "Olot",
+        "osm_address_country_code": "ES"
+      },
+      "product": {
+        "code": "8410100001012",
+        "product_name": "Leche entera clásica",
+        "brands": "Central Lechera Asturiana",
+        "quantity": "1 L"
+      }
+    },
+    {
+      "id": 900103,
+      "product_code": "8480017255488",
+      "product_name": "AOVE CARREFOUR 1L",
+      "price": 6.45,
+      "price_is_discounted": true,
+      "price_without_discount": 7.95,
+      "discount_type": "LOYALTY_PROGRAM",
+      "currency": "EUR",
+      "date": "2026-12-04",
+      "created": "2026-12-04T12:00:00Z",
+      "location_id": 5300,
+      "location": {
+        "id": 5300,
+        "type": "OSM",
+        "osm_name": "Carrefour Market",
+        "osm_brand": "Carrefour",
+        "osm_address_postcode": "28010",
+        "osm_address_city": "Madrid",
+        "osm_address_country_code": "ES"
+      },
+      "product": {
+        "code": "8480017255488",
+        "product_name": "Aceite de oliva virgen extra",
+        "brands": "Carrefour",
+        "product_quantity": 1,
+        "product_quantity_unit": "l"
+      }
+    },
+    {
+      "id": 900104,
+      "product_code": "8410191787147",
+      "product_name": "BARRITA PROTEICA CHOCO NE AUCHAN 105 G",
+      "price": 3.45,
+      "price_is_discounted": false,
+      "price_without_discount": null,
+      "discount_type": null,
+      "currency": "EUR",
+      "date": "2026-11-28",
+      "created": "2026-11-28T11:30:00Z",
+      "location_id": 4445,
+      "location": {
+        "id": 4445,
+        "type": "OSM",
+        "osm_name": "Mi Alcampo",
+        "osm_brand": "Alcampo",
+        "osm_address_postcode": "28015",
+        "osm_address_city": "Madrid",
+        "osm_address_country_code": "ES"
+      },
+      "product": {
+        "code": "8410191787147",
+        "product_name": "Barrita choco negro protein",
+        "brands": "Auchan",
+        "product_quantity": 105,
+        "product_quantity_unit": "g"
+      }
+    },
+    {
+      "id": 900105,
+      "product_code": "7622202039133",
+      "product_name": "SUCHARD Turrón de chocolate crujiente clásico 230 g",
+      "price": 4.99,
+      "price_is_discounted": true,
+      "price_without_discount": 5.49,
+      "discount_type": "SALE",
+      "currency": "EUR",
+      "date": "2026-11-20",
+      "created": "2026-11-20T18:00:00Z",
+      "location_id": 4578,
+      "location": {
+        "id": 4578,
+        "type": "ONLINE",
+        "website_url": "https://www.elcorteingles.es",
+        "price_count": 6
+      },
+      "product": {
+        "code": "7622202039133",
+        "product_name": "Turrón de chocolate crujiente clásico",
+        "brands": "Suchard",
+        "product_quantity": 230,
+        "product_quantity_unit": "g"
+      }
+    },
+    {
+      "id": 900106,
+      "product_code": "4056489808794",
+      "product_name": null,
+      "price": 1.09,
+      "price_is_discounted": false,
+      "price_without_discount": null,
+      "discount_type": null,
+      "currency": "EUR",
+      "date": "2026-12-06",
+      "created": "2026-12-06T15:41:00Z",
+      "location_id": 8181,
+      "location": {
+        "id": 8181,
+        "type": "OSM",
+        "osm_name": "Lidl",
+        "osm_brand": "Lidl",
+        "osm_display_name": "Lidl, Fuenlabrada, Comunidad de Madrid, 28944, España",
+        "osm_address_postcode": "28944",
+        "osm_address_city": "Fuenlabrada",
+        "osm_address_country_code": "ES"
+      },
+      "product": {
+        "code": "4056489808794",
+        "product_name": "Salsa yogurt",
+        "brands": "Kania, LIDL",
+        "quantity": "300 ml",
+        "product_quantity": 300,
+        "product_quantity_unit": "ml"
+      }
+    },
+    {
+      "id": 900107,
+      "product_code": "4335619195660",
+      "product_name": null,
+      "price": 1.49,
+      "price_is_discounted": false,
+      "price_without_discount": null,
+      "discount_type": null,
+      "currency": "EUR",
+      "date": "2026-11-15",
+      "created": "2026-11-15T11:00:00Z",
+      "location_id": 8200,
+      "location": {
+        "id": 8200,
+        "type": "OSM",
+        "osm_name": "Aldi",
+        "osm_brand": "ALDI",
+        "osm_address_postcode": "28020",
+        "osm_address_city": "Madrid",
+        "osm_address_country_code": "ES"
+      },
+      "product": {
+        "code": "4335619195660",
+        "product_name": "Leche semidesnatada Milsani",
+        "brands": "Milsani, Aldi",
+        "quantity": "1 L"
+      }
+    },
+    {
+      "id": 900108,
+      "product_code": "8480000360137",
+      "product_name": "Producto Mercadona ignorado",
+      "price": 2.1,
+      "currency": "EUR",
+      "date": "2026-12-06",
+      "location": {
+        "id": 999,
+        "type": "OSM",
+        "osm_name": "Mercadona",
+        "osm_address_country_code": "ES"
+      }
+    },
+    {
+      "id": 900109,
+      "product_code": "3228857000166",
+      "product_name": "Carrefour Francia ignorado",
+      "price": 1.99,
+      "currency": "EUR",
+      "date": "2026-12-06",
+      "location": {
+        "id": 1457,
+        "type": "ONLINE",
+        "website_url": "https://www.carrefour.fr"
+      }
+    },
+    {
+      "id": 900110,
+      "product_code": "8410100009999",
+      "product_name": "Precio antiguo caducado",
+      "price": 1.99,
+      "currency": "EUR",
+      "date": "2025-01-10",
+      "location": {
+        "id": 5300,
+        "type": "OSM",
+        "osm_name": "Carrefour Market",
+        "osm_address_country_code": "ES"
+      }
+    }
+  ]
+}

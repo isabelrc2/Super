@@ -10,6 +10,7 @@ import {
   type FormEvent,
 } from 'react';
 import PriceSparkline from '@/components/PriceSparkline';
+import { formatDataOriginLabel } from '@/lib/search-service';
 import type {
   EanLookupFoundResult,
   EanLookupResult,
@@ -87,6 +88,14 @@ const SUPERMARKET_BADGES: Record<string, { badge: string; dot: string }> = {
   eci: {
     badge: 'bg-teal-50 text-teal-800 ring-1 ring-teal-600/20',
     dot: 'bg-teal-600',
+  },
+  lidl: {
+    badge: 'bg-blue-50 text-blue-800 ring-1 ring-blue-600/20',
+    dot: 'bg-blue-600',
+  },
+  aldi: {
+    badge: 'bg-cyan-50 text-cyan-800 ring-1 ring-cyan-600/20',
+    dot: 'bg-cyan-600',
   },
 };
 
@@ -957,6 +966,14 @@ export default function BarcodeScanner({
                             Club {formatEuroEs(offer.loyaltyPrice)}
                           </span>
                         )}
+
+                        {offer.dataOrigin &&
+                          offer.dataOrigin !== 'ecommerce_api' &&
+                          formatDataOriginLabel(offer.dataOrigin) && (
+                            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-700 ring-1 ring-stone-300/80">
+                              {formatDataOriginLabel(offer.dataOrigin)}
+                            </span>
+                          )}
 
                         {!offer.isExactEanMatch && (
                           <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">

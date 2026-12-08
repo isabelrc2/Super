@@ -5,6 +5,7 @@ import {
   resolveUnitPrice,
 } from '../../src/lib/normalizer';
 import type {
+  DataOrigin,
   PriceRecordInsert,
   PromoType,
   SupermarketProductInsert,
@@ -22,6 +23,27 @@ import type {
 export const DIFFERENTIAL_PRICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const UPSERT_CHUNK_SIZE = 200;
 export const PRICE_LOOKUP_CHUNK_SIZE = 100;
+
+const VALID_DATA_ORIGINS = [
+  'ecommerce_api',
+  'aggregator_apify',
+  'open_prices',
+  'web_catalog',
+  'weekly_offer',
+  'receipt_ocr',
+  'aisle_scanner',
+] as const;
+
+function normalizeDataOrigin(
+  value: DataOrigin | string | null | undefined,
+): DataOrigin | undefined {
+  if (!value) {
+    return undefined;
+  }
+  return (VALID_DATA_ORIGINS as readonly string[]).includes(value)
+    ? (value as DataOrigin)
+    : undefined;
+}
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -192,6 +214,7 @@ export function normalizeRawProduct(
       ? raw.promoMinUnits
       : undefined;
   const validUntil = raw.validUntil?.trim() || undefined;
+  const dataOrigin = normalizeDataOrigin(raw.dataOrigin);
 
   return {
     external_sku: externalSku,
@@ -211,6 +234,7 @@ export function normalizeRawProduct(
     ...(promoType !== undefined ? { promo_type: promoType } : {}),
     ...(promoMinUnits !== undefined ? { promo_min_units: promoMinUnits } : {}),
     ...(validUntil !== undefined ? { valid_until: validUntil } : {}),
+    ...(dataOrigin !== undefined ? { data_origin: dataOrigin } : {}),
     ...(refPricing.unrecognizedFormat
       ? { unrecognizedReferenceFormat: refPricing.unrecognizedFormat }
       : {}),
@@ -548,6 +572,11 @@ export async function ingestProducts(
         }
       }
 
+      const nextDataOrigin: DataOrigin =
+        product.data_origin ??
+        normalizeDataOrigin(options.defaultDataOrigin) ??
+        'ecommerce_api';
+
       pricesToInsert.push({
         supermarket_product_id: productId,
         store_zone_id: storeZone.id,
@@ -566,6 +595,7 @@ export async function ingestProducts(
         ...(product.valid_until !== undefined
           ? { valid_until: product.valid_until }
           : {}),
+        data_origin: nextDataOrigin,
         source_updated_at: product.source_updated_at ?? startedAt,
         recorded_at: startedAt,
       });

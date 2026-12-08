@@ -6,8 +6,22 @@ export type SupermarketSlug =
   | 'bm'
   | 'ahorramas'
   | 'eci'
-  | 'alcampo';
-export type DataSource = 'direct_internal_api' | 'third_party_aggregator';
+  | 'alcampo'
+  | 'lidl'
+  | 'aldi';
+export type DataSource =
+  | 'direct_internal_api'
+  | 'third_party_aggregator'
+  | 'hybrid_web_and_receipts';
+export type DataOrigin =
+  | 'ecommerce_api'
+  | 'aggregator_apify'
+  | 'open_prices'
+  | 'web_catalog'
+  | 'weekly_offer'
+  | 'receipt_ocr'
+  | 'aisle_scanner';
+export type ReceiptSourceType = 'digital_pdf' | 'photo_ocr' | 'manual_text';
 export type UnitType = 'kg' | 'l' | 'ud';
 export type SyncRunStatus = 'running' | 'ok' | 'error';
 
@@ -45,6 +59,7 @@ export type ProductPriceTrendRow = {
   is_30d_low: boolean;
   is_shrinkflation: boolean;
   quantity_delta_pct: number | null;
+  data_origin?: DataOrigin | string | null;
 };
 
 export type Database = {
@@ -178,6 +193,7 @@ export type Database = {
           promo_type: PromoType | string | null;
           promo_min_units: number | null;
           valid_until: string | null;
+          data_origin: DataOrigin | string;
           source_updated_at: string | null;
           recorded_at: string | null;
         };
@@ -192,6 +208,7 @@ export type Database = {
           promo_type?: PromoType | string | null;
           promo_min_units?: number | null;
           valid_until?: string | null;
+          data_origin?: DataOrigin | string;
           source_updated_at?: string | null;
           recorded_at?: string | null;
         };
@@ -206,6 +223,7 @@ export type Database = {
           promo_type?: PromoType | string | null;
           promo_min_units?: number | null;
           valid_until?: string | null;
+          data_origin?: DataOrigin | string;
           source_updated_at?: string | null;
           recorded_at?: string | null;
         };
@@ -791,6 +809,53 @@ export type Database = {
         };
         Relationships: [];
       };
+      receipt_uploads: {
+        Row: {
+          id: string;
+          user_id: string;
+          supermarket_id: string;
+          postal_code: string;
+          purchase_date: string;
+          source_type: ReceiptSourceType | string;
+          items_detected: number;
+          items_ingested: number;
+          parsed_payload: unknown;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          supermarket_id: string;
+          postal_code?: string;
+          purchase_date?: string;
+          source_type: ReceiptSourceType | string;
+          items_detected?: number;
+          items_ingested?: number;
+          parsed_payload?: unknown;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          supermarket_id?: string;
+          postal_code?: string;
+          purchase_date?: string;
+          source_type?: ReceiptSourceType | string;
+          items_detected?: number;
+          items_ingested?: number;
+          parsed_payload?: unknown;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'receipt_uploads_supermarket_id_fkey';
+            columns: ['supermarket_id'];
+            isOneToOne: false;
+            referencedRelation: 'supermarkets';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -890,6 +955,8 @@ export type ShoppingListItem =
   Database['public']['Tables']['shopping_list_items']['Row'];
 export type ProductNutrition =
   Database['public']['Tables']['product_nutrition']['Row'];
+export type ReceiptUpload =
+  Database['public']['Tables']['receipt_uploads']['Row'];
 
 export type SupermarketInsert =
   Database['public']['Tables']['supermarkets']['Insert'];
@@ -941,3 +1008,7 @@ export type ShoppingListItemUpdate =
   Database['public']['Tables']['shopping_list_items']['Update'];
 export type ProductNutritionInsert =
   Database['public']['Tables']['product_nutrition']['Insert'];
+export type ReceiptUploadInsert =
+  Database['public']['Tables']['receipt_uploads']['Insert'];
+export type ReceiptUploadUpdate =
+  Database['public']['Tables']['receipt_uploads']['Update'];

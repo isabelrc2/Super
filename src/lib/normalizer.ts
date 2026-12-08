@@ -14,24 +14,48 @@ export type QuantityAndUnit = {
 export const WHITE_LABEL_BRANDS = [
   'el corte ingles selection',
   'el corte ingles',
-  'el mercado',
   'bosque verde',
+  'chef select',
+  'el mercado',
   'bm selecta',
+  'crownfield',
+  'moser roth',
+  'gelatelli',
   'hacendado',
   'carrefour',
   'ahorramas',
+  'realvalle',
+  'la cocina',
+  'solevita',
   'alipende',
   'lasencia',
   'deliplus',
   'hipercor',
+  'el horno',
   'alcampo',
+  'milbona',
+  'combino',
+  'milsani',
+  'gut bio',
   'consum',
   'aliada',
   'auchan',
+  'baresa',
+  'alesto',
+  'formil',
+  'gutbio',
+  'esselt',
+  'tandil',
+  'lacura',
   'lanta',
   'meque',
+  'kania',
+  'cien',
+  'lidl',
+  'aldi',
   'dia',
   'bm',
+  'w5',
 ] as const;
 
 type WeightUnit = 'kg' | 'kilo' | 'kilos' | 'gr' | 'grs' | 'gramos' | 'g' | 'mg';
@@ -203,8 +227,13 @@ const UNITS_REGEX = new RegExp(
   `(\\d+(?:\\.\\d{3})*)\\s*(${COUNT_ALT})\\b`,
 );
 const THOUSANDS_DOT_REGEX = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
-const NON_DIA_WHITE_LABEL_REGEX =
-  /\b(?:el\s+corte\s+ingles\s+selection|el\s+corte\s+ingles|el\s+mercado|bosque\s+verde|bm\s+selecta|hacendado|carrefour|ahorramas|alipende|lasencia|deliplus|hipercor|alcampo|consum|aliada|auchan|lanta|meque|bm)\b/g;
+const NON_DIA_WHITE_LABEL_REGEX = new RegExp(
+  `\\b(?:${WHITE_LABEL_BRANDS.filter((b) => b !== 'dia')
+    .sort((a, b) => b.length - a.length)
+    .map((b) => b.replace(/\s+/g, '\\s+'))
+    .join('|')})\\b`,
+  'g',
+);
 const DIA_BRAND_OR_PHRASE_REGEX = /\b(del|de|al|cada)\s+dia\b|\bdia\b/g;
 
 export function stripAccents(value: string): string {

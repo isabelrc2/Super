@@ -1,11 +1,12 @@
 import type {
+  DataOrigin,
   PromoType,
   SupermarketSlug,
   SyncRunStatus,
   UnitType,
 } from '../../src/types/database';
 
-export type { PromoType, SyncRunStatus };
+export type { DataOrigin, PromoType, SyncRunStatus };
 
 /**
  * Contrato común de salida para todos los conectores de supermercados
@@ -31,6 +32,7 @@ export interface RawSupermarketProduct {
   promoType?: PromoType | null;
   promoMinUnits?: number | null;
   validUntil?: string | null;
+  dataOrigin?: DataOrigin | null;
 }
 
 /**
@@ -54,6 +56,7 @@ export interface NormalizedIngestProduct {
   promo_type?: PromoType;
   promo_min_units?: number;
   valid_until?: string | null;
+  data_origin?: DataOrigin;
   unrecognizedReferenceFormat?: string;
 }
 
@@ -70,6 +73,8 @@ export interface IngestOptions {
   forcePrices?: boolean;
   /** Reloj inyectable para tests deterministas. */
   now?: Date;
+  /** Origen por defecto para price_records cuando el producto no especifica `dataOrigin`. */
+  defaultDataOrigin?: DataOrigin;
   /** Permite marcar una ejecución como error parcial (p. ej. >10% categorías fallidas). */
   statusOverride?: 'ok' | 'error';
   errorMessage?: string | null;

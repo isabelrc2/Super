@@ -10,6 +10,7 @@ import {
 } from '@/lib/nutrition-service';
 import {
   getSupabaseClient,
+  type DataOrigin,
   type DataSource,
   type PriceRecord,
   type SupermarketSlug,
@@ -30,7 +31,35 @@ const SUPERMARKET_ORDER: Record<string, number> = {
   carrefour: 5,
   alcampo: 6,
   eci: 7,
+  lidl: 8,
+  aldi: 9,
 };
+
+/**
+ * Etiqueta discreta en español para el origen de un registro de precio (`price_records.data_origin`).
+ */
+export function formatDataOriginLabel(
+  origin: DataOrigin | string | null | undefined,
+): string | null {
+  switch (origin?.trim().toLowerCase()) {
+    case 'ecommerce_api':
+      return 'Tienda online';
+    case 'aggregator_apify':
+      return 'Catálogo web';
+    case 'open_prices':
+      return 'Open Prices';
+    case 'web_catalog':
+      return 'Catálogo web';
+    case 'weekly_offer':
+      return 'Oferta semanal';
+    case 'receipt_ocr':
+      return 'Ticket verificado';
+    case 'aisle_scanner':
+      return 'Precio en tienda';
+    default:
+      return null;
+  }
+}
 
 export type SearchMode = 'empty' | 'ean' | 'text' | 'raw_name';
 
@@ -73,6 +102,7 @@ export type SearchProductItem = {
   sourceUpdatedAt: string | null;
   effectiveUpdatedAt: string | null;
   isStale: boolean;
+  dataOrigin?: DataOrigin | string | null;
   nutrition?: ProductNutritionSummary | null;
   pricePer100gProtein?: number | null;
   supermarket: {
@@ -899,6 +929,7 @@ export async function executeProductSearch(
         | 'price'
         | 'unit_price'
         | 'valid_until'
+        | 'data_origin'
         | 'source_updated_at'
         | 'recorded_at'
       >
@@ -909,7 +940,7 @@ export async function executeProductSearch(
       const { data: batchRows, error: pricesError } = await supabase
         .from('price_records')
         .select(
-          'id, supermarket_product_id, store_zone_id, price, unit_price, valid_until, source_updated_at, recorded_at',
+          'id, supermarket_product_id, store_zone_id, price, unit_price, valid_until, data_origin, source_updated_at, recorded_at',
         )
         .in('store_zone_id', activeZoneIds)
         .in('supermarket_product_id', idBatch)
@@ -992,6 +1023,7 @@ export async function executeProductSearch(
       sourceUpdatedAt: latestPrice.source_updated_at,
       effectiveUpdatedAt,
       isStale: isOlderThanSevenDays(effectiveUpdatedAt, now),
+      dataOrigin: latestPrice.data_origin ?? null,
       nutrition,
       pricePer100gProtein,
       supermarket: {

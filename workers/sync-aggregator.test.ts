@@ -4,8 +4,10 @@ import {
   AggregatorConfigError,
   auditAndMapAggregatorProducts,
   fetchAggregatorPayloads,
+  mapApifyItemToExternalPayload,
   normalizeAggregatorSlug,
   parseAggregatorCliArgs,
+  parseApifySourceSpec,
   runAggregatorSync,
   type ExternalProductPayload,
   type FetchLike,
@@ -151,6 +153,7 @@ describe('normalizeAggregatorSlug y parseAggregatorCliArgs', () => {
   it('usa los valores por defecto cuando no hay flags', () => {
     expect(parseAggregatorCliArgs([])).toEqual({
       postalCode: '28010',
+      provider: 'generic',
       mock: false,
       mockFile: 'workers/mock-aggregator-sample.json',
       dryRun: false,
@@ -159,7 +162,7 @@ describe('normalizeAggregatorSlug y parseAggregatorCliArgs', () => {
     });
   });
 
-  it('acepta --cp, --postal-code, --supermarket (con alias) y el resto de flags CLI', () => {
+  it('acepta --cp, --postal-code, --supermarket (con alias), --provider=apify, --max-items y el resto de flags CLI', () => {
     expect(
       parseAggregatorCliArgs([
         '--cp=28010',
@@ -171,6 +174,7 @@ describe('normalizeAggregatorSlug y parseAggregatorCliArgs', () => {
       ]),
     ).toEqual({
       postalCode: '28010',
+      provider: 'generic',
       supermarket: 'eci',
       mock: true,
       mockFile: 'workers/custom.json',
@@ -178,6 +182,23 @@ describe('normalizeAggregatorSlug y parseAggregatorCliArgs', () => {
       forcePrices: true,
       discardStale: true,
     });
+
+    expect(parseAggregatorCliArgs(['--provider=apify'])).toMatchObject({
+      provider: 'apify',
+      maxItems: 400,
+    });
+    expect(
+      parseAggregatorCliArgs(['--provider=apify', '--max-items=150']),
+    ).toMatchObject({
+      provider: 'apify',
+      maxItems: 150,
+    });
+    expect(() => parseAggregatorCliArgs(['--provider=otro'])).toThrow(
+      /Proveedor no soportado/,
+    );
+    expect(() => parseAggregatorCliArgs(['--max-items=0'])).toThrow(
+      /--max-items inválido/,
+    );
 
     expect(parseAggregatorCliArgs(['--postal-code=46001']).postalCode).toBe(
       '46001',
@@ -572,5 +593,145 @@ describe('workers/mock-aggregator-sample.json y runAggregatorSync (contrato inge
     ).rejects.toBeInstanceOf(AggregatorConfigError);
 
     expect(stub.insertedSyncRuns).toHaveLength(0);
+  });
+});
+
+describe('Modo Apify Free Tier (--provider=apify)', () => {
+  it('parsea fuentes dataset: y task: y mapea ítems heterogéneos con precios en español', () => {
+    expect(parseApifySourceSpec('dataset:Wkzb123')).toEqual({
+      kind: 'dataset',
+      id: 'Wkzb123',
+    });
+    expect(parseApifySourceSpec('task:user~carrefour-basicos')).toEqual({
+      kind: 'task',
+      id: 'user~carrefour-basicos',
+    });
+    expect(parseApifySourceSpec('user~alcampo-task')).toEqual({
+      kind: 'task',
+      id: 'user~alcampo-task',
+    });
+
+    const mapped = mapApifyItemToExternalPayload({
+      productId: 'CRF-APIFY-1001',
+      title: 'Leche entera Carrefour 1 L',
+      brand: { name: 'Carrefour' },
+      price: '0,95 €',
+      pricePerUnit: '0,95 €/L',
+      gtin13: '8431876210019',
+      breadcrumbs: ['Alimentación', 'Lácteos'],
+      productUrl: 'https://www.carrefour.es/supermercado/leche/p',
+      clubPrice: '0,89 €',
+      promotion: '2ª unidad al 50%',
+    });
+
+    expect(mapped).toMatchObject({
+      supermarket_slug: 'carrefour',
+      external_sku: 'CRF-APIFY-1001',
+      ean: '8431876210019',
+      brand: 'Carrefour',
+      price: 0.95,
+      unit_price: 0.95,
+      reference_format: 'L',
+      category_name: 'Alimentación > Lácteos',
+      loyalty_price: 0.89,
+      promo_text: '2ª unidad al 50%',
+    });
+  });
+
+  it('invoca dataset (GET) y task (POST) con Authorization Bearer sin token en URL y persiste data_origin=aggregator_apify', async () => {
+    const stub = createIngestSupabaseStub();
+    const calls: Array<{ url: string; method?: string; auth?: string | null }> =
+      [];
+
+    const fetchFn: FetchLike = async (input, init) => {
+      const url = String(input);
+      const headers = init?.headers as Record<string, string> | undefined;
+      calls.push({
+        url,
+        method: init?.method,
+        auth: headers?.Authorization ?? null,
+      });
+
+      if (url.includes('/datasets/ds-crf/items')) {
+        return new Response(
+          JSON.stringify([
+            {
+              productId: 'CRF-1',
+              title: 'Leche entera Carrefour 1 L',
+              price: '0,95 €',
+              pricePerUnit: '0,95 €/L',
+              ean: '8431876000011',
+            },
+            {
+              productId: 'CRF-2',
+              title: 'Arroz redondo Carrefour 1 kg',
+              price: '1,25 €',
+              pricePerUnit: '1,25 €/kg',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.includes('/actor-tasks/user~eci-basicos/run-sync-get-dataset-items')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'ECI-1',
+              name: 'Macarrones El Corte Inglés 500 g',
+              offers: { price: '1,15' },
+              referencePrice: '0,23 €/100 g',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const summary = await runAggregatorSync(
+      {
+        postalCode: '28010',
+        provider: 'apify',
+        maxItems: 1, // tope estricto: solo 1 ítem por cadena
+        mock: false,
+        mockFile: 'workers/mock-aggregator-sample.json',
+        dryRun: false,
+        forcePrices: false,
+        discardStale: false,
+      },
+      {
+        env: {
+          APIFY_API_TOKEN: 'apify-secret-token',
+          APIFY_CARREFOUR_SOURCE: 'dataset:ds-crf',
+          APIFY_ECI_SOURCE: 'task:user~eci-basicos',
+          // APIFY_ALCAMPO_SOURCE omitido a propósito: no debe crear error en sync_runs
+        },
+        fetchFn,
+        supabase: stub.supabase,
+        logger: { log: vi.fn(), warn: vi.fn() },
+        now: FIXED_NOW,
+      },
+    );
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.method).toBe('GET');
+    expect(calls[0]?.url).toContain('limit=1');
+    expect(calls[0]?.url).not.toContain('apify-secret-token');
+    expect(calls[0]?.auth).toBe('Bearer apify-secret-token');
+    expect(calls[1]?.method).toBe('POST');
+    expect(calls[1]?.url).toContain('limit=1');
+    expect(calls[1]?.auth).toBe('Bearer apify-secret-token');
+
+    expect(summary.targetSupermarkets).toEqual(['carrefour', 'eci']);
+    expect(summary.persistence).toHaveLength(2);
+    expect(summary.persistence?.every((r) => r.status === 'ok')).toBe(true);
+
+    const allPrices = stub.insertedPriceBatches.flat();
+    expect(allPrices).toHaveLength(2);
+    expect(allPrices.every((p) => p.data_origin === 'aggregator_apify')).toBe(
+      true,
+    );
   });
 });

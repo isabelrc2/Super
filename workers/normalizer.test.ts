@@ -320,6 +320,21 @@ describe('normalizeSearchText', () => {
       'leche entera pack 6 x 1 l',
     );
   });
+
+  it('elimina las marcas blancas de Lidl (Milbona, Kania, Baresa, Lidl) y Aldi (Milsani, GutBio, Aldi)', () => {
+    expect(normalizeSearchText('Leche entera Milbona 1 L')).toBe(
+      'leche entera 1 l',
+    );
+    expect(normalizeSearchText('Salsa yogurt Kania Lidl 300 ml')).toBe(
+      'salsa yogurt 300 ml',
+    );
+    expect(normalizeSearchText('Leche entera Milsani Aldi 1 L')).toBe(
+      'leche entera 1 l',
+    );
+    expect(normalizeSearchText('Avena ecológica GutBio 500 g')).toBe(
+      'avena ecologica 500 g',
+    );
+  });
 });
 
 describe('resolveUnitPrice', () => {

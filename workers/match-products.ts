@@ -42,31 +42,55 @@ export const PRIVATE_LABEL_PHRASES = [
   'dia fidela',
   'dia vital',
   'bosque verde',
+  'chef select',
   'el mercado',
   'consum kids',
   'consum eco',
   'bm selecta',
+  'crownfield',
+  'moser roth',
   'baby smile',
   'babysmile',
+  'gelatelli',
   'hacendado',
   'carrefour',
   'ahorramas',
+  'realvalle',
+  'la cocina',
+  'solevita',
   'alipende',
   'lasencia',
   'deliplus',
   'hipercor',
+  'el horno',
   'alcampo',
+  'milbona',
+  'combino',
+  'milsani',
+  'gut bio',
   'diasol',
   'consum',
   'aliada',
   'auchan',
+  'baresa',
+  'alesto',
+  'formil',
+  'gutbio',
+  'esselt',
+  'tandil',
+  'lacura',
   'kyrey',
   'compy',
   'bonte',
   'imaqe',
   'lanta',
   'meque',
+  'kania',
+  'cien',
+  'lidl',
+  'aldi',
   'bm',
+  'w5',
 ] as const;
 
 const PRIVATE_LABEL_SET = new Set<string>([...PRIVATE_LABEL_PHRASES, 'dia']);
@@ -154,6 +178,8 @@ const SUPERMARKET_MATCH_ORDER: Record<string, number> = {
   carrefour: 5,
   alcampo: 6,
   eci: 7,
+  lidl: 8,
+  aldi: 9,
 };
 
 export type MatchProductInput = {
@@ -257,7 +283,9 @@ export function isWhiteLabelProduct(product: {
       cleanBrand.startsWith('auchan ') ||
       cleanBrand.startsWith('el corte ingles ') ||
       cleanBrand.startsWith('hipercor ') ||
-      cleanBrand.startsWith('aliada ')
+      cleanBrand.startsWith('aliada ') ||
+      cleanBrand.startsWith('lidl ') ||
+      cleanBrand.startsWith('aldi ')
     ) {
       return true;
     }

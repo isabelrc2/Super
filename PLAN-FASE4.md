@@ -61,7 +61,7 @@
 
 - **Fuente oficial:** `https://prices.openfoodfacts.org/api/v1/prices` y `https://prices.openfoodfacts.org/api/v1/locations` (Open Food Facts, API pública sin clave).
 - **Funcionamiento:**
-  1. Descarga ubicaciones OSM en España (`location_osm_address_country_code=ES`) cuyo nombre normalizado coincida con `Carrefour` (incluyendo *Carrefour Market* / *Carrefour Express* etiquetados), `Alcampo`, `El Corte Inglés` / `Hipercor`, `Lidl` o `Aldi`, priorizando tiendas de la Comunidad de Madrid / CP `28010` y aceptando precios recientes en España (`<= 30 días` por defecto, `--max-age-days=30`).
+  1. Descarga ubicaciones OSM en España (`location__osm_address_country_code=ES`) y tiendas `ONLINE` `.es` cuyo nombre/dominio coincida con `Carrefour` (incluyendo *Carrefour Market* / *Carrefour Express*), `Alcampo`, `El Corte Inglés` / `Hipercor` / `Supercor`, `Lidl` o `Aldi`, priorizando tiendas de la Comunidad de Madrid / CP `28010` y aceptando precios recientes en España (`<= 90 días` por defecto, ajustable con `--max-age-days=<N>`).
   2. Filtra precios en `currency=EUR` con `product_code` (EAN-8 / EAN-13 válido) y cruza contra los `> 14.000` EANs de `canonical_products` y `supermarket_products` (enriqueciendo nombre/formato/marca desde nuestro propio catálogo canónico cuando Open Prices solo devuelve el EAN y el precio).
   3. Respeta *rate limiting* con `User-Agent: SuperComparadorES/1.0`, *jitter* de `1.000–1.500 ms` entre páginas y `fetchWithRetry`.
   4. Persiste vía `ingestProducts()` con `dataOrigin: 'open_prices'`.
@@ -187,11 +187,11 @@ CREATE POLICY "delete_own_receipt_uploads" ON public.receipt_uploads
   - `workers/sync-aggregator.ts` y `workers/sync-aggregator.test.ts`: añadir `--provider=generic|apify`, `--max-items=400`, lectura de `APIFY_API_TOKEN` + `APIFY_*_SOURCE` (`dataset:...` o `task:...`) y mapeo flexible de esquemas de actores Apify con `dataOrigin: 'aggregator_apify'`.
   - `src/types/database.ts`, `src/lib/normalizer.ts`, `workers/match-products.ts`, `src/lib/basket-optimizer.ts` (`lidl_plus`), `src/lib/search-service.ts` y componentes UI: añadir `lidl` (`blue`), `aldi` (`cyan`) e insignia discreta de origen del dato (`Tienda online`, `Open Prices`, `Oferta semanal`, `Ticket verificado`, etc.).
   - `.github/workflows/sync-prices.yml`: añadir paso nocturno `npm run sync:open-prices` (`continue-on-error: true`).
-- **Criterios de aceptación:**
-  - [ ] Migración `009` aplicada en Supabase con `0` alertas en `get_advisors` (`security` y `performance`).
-  - [ ] `npm run sync:open-prices` ingesta precios reales en España desde `prices.openfoodfacts.org` cruzados por EAN en `canonical_products` y registra `status = 'ok'` en `sync_runs`.
-  - [ ] `sync-aggregator.ts --provider=apify --max-items=400` cubierto con tests deterministas sobre *fixtures* reales de Apify.
-  - [ ] `npm test`, `npm run typecheck` y `npm run build` en verde.
+- **Criterios de aceptación (Sprint 22 completado):**
+  - [x] Migración `009` aplicada en Supabase con `0` alertas en `get_advisors` (`security` y `performance`).
+  - [x] `npm run sync:open-prices` ingesta precios reales en España desde `prices.openfoodfacts.org` (`68` productos: `carrefour: 46`, `lidl: 18`, `eci: 3`, `aldi: 1`; ventana diferencial 24 h verificada con `0` duplicados) y registra `status = 'ok'` en `sync_runs`.
+  - [x] `sync-aggregator.ts --provider=apify --max-items=400` cubierto con tests deterministas sobre *fixtures* reales de Apify y workflow semanal `.github/workflows/sync-wave3-weekly.yml`.
+  - [x] `npm test` (`235/235`), `npm run typecheck` y `npm run build` en verde.
 
 ---
 

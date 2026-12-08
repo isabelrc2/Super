@@ -31,6 +31,8 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      AGGREGATOR_API_BASE_URL: ${{ secrets.AGGREGATOR_API_BASE_URL }}
+      AGGREGATOR_API_KEY: ${{ secrets.AGGREGATOR_API_KEY }}
       POSTAL_CODE: ${{ inputs.postal_code || '28010' }}
       LIMIT_CATEGORIES: ${{ inputs.limit_categories || '' }}
 
@@ -105,6 +107,13 @@ jobs:
           fi
           npm run sync:consum -- $ARGS
 
+      - name: Sync Wave 3 Aggregator (Carrefour, El Corte Inglés, Alcampo)
+        id: aggregator
+        if: ${{ env.AGGREGATOR_API_BASE_URL != '' && env.AGGREGATOR_API_KEY != '' }}
+        continue-on-error: true
+        run: |
+          npm run sync:aggregator -- --cp="${POSTAL_CODE}"
+
       - name: Match canonical products
         id: match
         run: npm run sync:match
@@ -137,6 +146,7 @@ jobs:
             echo "| BM Supermercados | \`${{ steps.bm.outcome }}\` |"
             echo "| Ahorramas | \`${{ steps.ahorramas.outcome }}\` |"
             echo "| Consum | \`${{ steps.consum.outcome }}\` |"
+            echo "| Oleada 3 Agregador (Carrefour / ECI / Alcampo) | \`${{ steps.aggregator.outcome }}\` |"
             echo "| Emparejamiento (\`sync:match\`) | \`${{ steps.match.outcome }}\` |"
             echo "| Refresco de tendencias (\`sync:trends\`) | \`${{ steps.trends.outcome }}\` |"
             echo "| Nutrición Open Food Facts (\`sync:nutrition\`) | \`${{ steps.nutrition.outcome }}\` |"
@@ -161,9 +171,12 @@ jobs:
           if [ "${{ steps.consum.outcome }}" != "success" ]; then
             echo "::warning::Consum finalizó con estado ${{ steps.consum.outcome }}."
           fi
+          if [ "${{ steps.aggregator.outcome }}" = "failure" ]; then
+            echo "::warning::Agregador Oleada 3 finalizó con estado failure."
+          fi
 
-          if [ "${{ steps.mercadona.outcome }}" != "success" ] && [ "${{ steps.dia.outcome }}" != "success" ] && [ "${{ steps.bm.outcome }}" != "success" ] && [ "${{ steps.ahorramas.outcome }}" != "success" ] && [ "${{ steps.consum.outcome }}" != "success" ]; then
-            echo "::error::Fallaron los 5 conectores de supermercado."
+          if [ "${{ steps.mercadona.outcome }}" != "success" ] && [ "${{ steps.dia.outcome }}" != "success" ] && [ "${{ steps.bm.outcome }}" != "success" ] && [ "${{ steps.ahorramas.outcome }}" != "success" ] && [ "${{ steps.consum.outcome }}" != "success" ] && [ "${{ steps.aggregator.outcome }}" != "success" ]; then
+            echo "::error::Fallaron los 5 conectores directos y el agregador de Oleada 3."
             exit 1
           fi
 

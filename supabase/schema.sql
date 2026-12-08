@@ -14,7 +14,9 @@ INSERT INTO supermarkets (slug, name, data_source) VALUES
   ('dia', 'Dia', 'direct_internal_api'),
   ('consum', 'Consum', 'direct_internal_api'),
   ('bm', 'BM Supermercados', 'direct_internal_api'),
-  ('ahorramas', 'Ahorramas', 'direct_internal_api')
+  ('ahorramas', 'Ahorramas', 'direct_internal_api'),
+  ('eci', 'El Corte Inglés', 'third_party_aggregator'),
+  ('alcampo', 'Alcampo', 'third_party_aggregator')
 ON CONFLICT (slug) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS store_zones (

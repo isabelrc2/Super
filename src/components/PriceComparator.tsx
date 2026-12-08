@@ -74,6 +74,16 @@ const SUPERMARKET_STYLES: Record<
     dot: 'bg-orange-600',
     accent: 'border-orange-200',
   },
+  alcampo: {
+    badge: 'bg-violet-50 text-violet-800 ring-1 ring-violet-600/20',
+    dot: 'bg-violet-600',
+    accent: 'border-violet-200',
+  },
+  eci: {
+    badge: 'bg-teal-50 text-teal-800 ring-1 ring-teal-600/20',
+    dot: 'bg-teal-600',
+    accent: 'border-teal-200',
+  },
 };
 
 function getSupermarketStyle(slug: string) {
@@ -719,7 +729,7 @@ export default function PriceComparator({
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
           Compara precios reales por unidad en{' '}
           <strong className="font-semibold text-stone-800">
-            Mercadona, Dia, BM Supermercados, Ahorramas, Consum y Carrefour
+            Mercadona, Dia, BM Supermercados, Ahorramas, Consum, Carrefour, Alcampo y El Corte Inglés
           </strong>{' '}
           según tu código postal, verificando frescura de ingesta y antigüedad
           de cada fuente.
@@ -736,7 +746,7 @@ export default function PriceComparator({
             Última sincronización verificada (sync_runs)
           </span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {data.freshness.map((item: FreshnessItem) => {
             const style = getSupermarketStyle(item.slug);
             const active = Boolean(item.lastRecordedAt);

@@ -28,6 +28,8 @@ const SUPERMARKET_ORDER: Record<string, number> = {
   ahorramas: 3,
   consum: 4,
   carrefour: 5,
+  alcampo: 6,
+  eci: 7,
 };
 
 export type SearchMode = 'empty' | 'ean' | 'text' | 'raw_name';

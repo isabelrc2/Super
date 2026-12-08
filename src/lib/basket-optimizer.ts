@@ -63,6 +63,12 @@ export const LOYALTY_CARD_OPTIONS: readonly LoyaltyCardOption[] = [
     supermarketSlug: 'carrefour',
   },
   { code: 'tarjeta_bm', label: 'Cuenta BM', supermarketSlug: 'bm' },
+  { code: 'club_alcampo', label: 'Club Alcampo', supermarketSlug: 'alcampo' },
+  {
+    code: 'tarjeta_eci',
+    label: 'Tarjeta El Corte Inglés',
+    supermarketSlug: 'eci',
+  },
 ] as const;
 
 export const PROMO_TYPE_META: Record<

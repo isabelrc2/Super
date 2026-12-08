@@ -21,13 +21,16 @@ const VALID_BASE_UNITS = new Set<UnitType>(['kg', 'l', 'ud']);
  * ordenadas de más larga a más corta para eliminar sub-marcas compuestas antes de tokens sueltos.
  */
 export const PRIVATE_LABEL_PHRASES = [
+  'alcampo produccion controlada',
   'dia la almazara del olivar',
+  'el corte ingles selection',
   'dia seleccion mundial',
   'dia nuestra alacena',
   'dia mari marinera',
   'carrefour sensation',
   'carrefour classic',
   'el molino de dia',
+  'el corte ingles',
   'dia super paco',
   'carrefour bio',
   'dia al diante',
@@ -51,8 +54,12 @@ export const PRIVATE_LABEL_PHRASES = [
   'alipende',
   'lasencia',
   'deliplus',
+  'hipercor',
+  'alcampo',
   'diasol',
   'consum',
+  'aliada',
+  'auchan',
   'kyrey',
   'compy',
   'bonte',
@@ -145,6 +152,8 @@ const SUPERMARKET_MATCH_ORDER: Record<string, number> = {
   ahorramas: 3,
   consum: 4,
   carrefour: 5,
+  alcampo: 6,
+  eci: 7,
 };
 
 export type MatchProductInput = {
@@ -243,7 +252,12 @@ export function isWhiteLabelProduct(product: {
       cleanBrand.startsWith('carrefour ') ||
       cleanBrand.startsWith('bm ') ||
       cleanBrand.startsWith('ahorramas ') ||
-      cleanBrand.startsWith('alipende ')
+      cleanBrand.startsWith('alipende ') ||
+      cleanBrand.startsWith('alcampo ') ||
+      cleanBrand.startsWith('auchan ') ||
+      cleanBrand.startsWith('el corte ingles ') ||
+      cleanBrand.startsWith('hipercor ') ||
+      cleanBrand.startsWith('aliada ')
     ) {
       return true;
     }

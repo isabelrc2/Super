@@ -80,6 +80,14 @@ const SUPERMARKET_BADGES: Record<string, { badge: string; dot: string }> = {
     badge: 'bg-sky-50 text-sky-800 ring-1 ring-sky-600/20',
     dot: 'bg-sky-600',
   },
+  alcampo: {
+    badge: 'bg-violet-50 text-violet-800 ring-1 ring-violet-600/20',
+    dot: 'bg-violet-600',
+  },
+  eci: {
+    badge: 'bg-teal-50 text-teal-800 ring-1 ring-teal-600/20',
+    dot: 'bg-teal-600',
+  },
 };
 
 function getMarketBadge(slug: string) {

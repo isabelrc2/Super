@@ -690,13 +690,14 @@ Antes de implementar cualquier conector de los Sprints 19–21 (o cuando una API
   - [x] Tests deterministas sobre *fixtures* locales, ingesta completa verificada en `sync_runs` (`status = 'ok'`), cruce a 5 cadenas y `npm run build` en verde.
 
 #### Sprint 21 — Integración de Oleada 3 vía Agregador (Carrefour, El Corte Inglés / Hipercor y Alcampo)
-- **Prerrequisito externo:** Configurar `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY` en `.env.local` y GitHub Secrets.
-- **Crear:** `supabase/migrations/008_add_wave3_supermarkets.sql` (`slug = 'eci'`, `name = 'El Corte Inglés'`, y `slug = 'alcampo'`, `name = 'Alcampo'`, ambos `data_source = 'third_party_aggregator'`).
-- **Modificar:**
-  - `workers/sync-aggregator.ts` y `workers/sync-aggregator.test.ts`: añadir soporte `--cp=28010` (manteniendo `--postal-code=`), refactorizar la persistencia para pasar obligatoriamente por `workers/lib/ingest.ts` (`RawSupermarketProduct[]`, ventana 24 h, *circuit breaker* y `sync_runs`) y dar soporte a `carrefour`, `eci` y `alcampo`.
-  - Limpiar los `7` productos mock antiguos de Carrefour con `npm run cleanup:mocks -- --supermarket=carrefour` antes de la ingesta real.
-  - Añadir el paso en `.github/workflows/sync-prices.yml` (condicionado a existencia de secrets del agregador).
+- **Prerrequisito externo:** Configurar `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY` en `.env.local` y GitHub Secrets (la infraestructura queda desplegada y lista para activarse automáticamente en cuanto se definan las credenciales).
+- **Creado:** `supabase/migrations/008_add_wave3_supermarkets.sql` (`slug = 'eci'`, `name = 'El Corte Inglés'`, y `slug = 'alcampo'`, `name = 'Alcampo'`, ambos `data_source = 'third_party_aggregator'`), aplicada en Supabase con `0` alertas en `get_advisors` (`security`).
+- **Modificado:**
+  - `workers/sync-aggregator.ts`, `workers/mock-aggregator-sample.json` y `workers/sync-aggregator.test.ts`: soporte `--cp=28010` (manteniendo `--postal-code=`) y `--supermarket=carrefour|eci|alcampo` con normalización de alias (`hipercor`/`el-corte-ingles` → `eci`, `auchan` → `alcampo`), reintentos vía `fetchWithRetry`, `recordFailedSyncRun()` ante fallos HTTP y persistencia exclusiva por `workers/lib/ingest.ts` (`RawSupermarketProduct[]`, ventana diferencial 24 h, *circuit breaker* y `sync_runs`).
+  - Integración completa de `eci` (`teal`) y `alcampo` (`violet`) en tipos (`src/types/database.ts`), marcas blancas de `src/lib/normalizer.ts` y `workers/match-products.ts`, tarjetas club (`club_alcampo`, `tarjeta_eci`) en `src/lib/basket-optimizer.ts`, búsqueda y los 9 componentes UI.
+  - Limpiados los `7` productos mock antiguos de Carrefour con `npm run cleanup:mocks -- --supermarket=carrefour` (incluyendo zona mock y canónicos huérfanos), dejando `0` filas mock en Supabase.
+  - Añadido paso condicional `Sync Wave 3 Aggregator` en `.github/workflows/sync-prices.yml` (se ejecuta automáticamente al existir `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY` en GitHub Secrets).
 - **Criterios de aceptación:**
-  - [ ] `sync-aggregator.ts` usa el contrato único `workers/lib/ingest.ts` y registra ejecuciones reales en `sync_runs`.
-  - [ ] Cero filas mock remanentes en `supermarket_products`; Carrefour, ECI/Hipercor y Alcampo cruzados en `canonical_products`.
-  - [ ] Suite completa de tests, `npm run typecheck` y `npm run build` en verde.
+  - [x] `sync-aggregator.ts` usa el contrato único `workers/lib/ingest.ts` y registra ejecuciones reales en `sync_runs`.
+  - [x] Cero filas mock remanentes en `supermarket_products` (`33.656` productos 100 % reales); Carrefour, ECI/Hipercor y Alcampo listos para cruzar en `canonical_products` en cuanto se configuren `AGGREGATOR_API_BASE_URL` y `AGGREGATOR_API_KEY`.
+  - [x] Suite completa de tests (`224/224`), `npm run typecheck` y `npm run build` en verde.

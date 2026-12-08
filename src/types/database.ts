@@ -4,7 +4,9 @@ export type SupermarketSlug =
   | 'dia'
   | 'consum'
   | 'bm'
-  | 'ahorramas';
+  | 'ahorramas'
+  | 'eci'
+  | 'alcampo';
 export type DataSource = 'direct_internal_api' | 'third_party_aggregator';
 export type UnitType = 'kg' | 'l' | 'ud';
 export type SyncRunStatus = 'running' | 'ok' | 'error';

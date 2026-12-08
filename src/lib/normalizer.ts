@@ -12,6 +12,8 @@ export type QuantityAndUnit = {
  * Marcas blancas eliminadas del texto de búsqueda normalizado.
  */
 export const WHITE_LABEL_BRANDS = [
+  'el corte ingles selection',
+  'el corte ingles',
   'el mercado',
   'bosque verde',
   'bm selecta',
@@ -21,7 +23,11 @@ export const WHITE_LABEL_BRANDS = [
   'alipende',
   'lasencia',
   'deliplus',
+  'hipercor',
+  'alcampo',
   'consum',
+  'aliada',
+  'auchan',
   'lanta',
   'meque',
   'dia',
@@ -198,7 +204,7 @@ const UNITS_REGEX = new RegExp(
 );
 const THOUSANDS_DOT_REGEX = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
 const NON_DIA_WHITE_LABEL_REGEX =
-  /\b(?:el\s+mercado|bosque\s+verde|bm\s+selecta|hacendado|carrefour|ahorramas|alipende|lasencia|deliplus|consum|lanta|meque|bm)\b/g;
+  /\b(?:el\s+corte\s+ingles\s+selection|el\s+corte\s+ingles|el\s+mercado|bosque\s+verde|bm\s+selecta|hacendado|carrefour|ahorramas|alipende|lasencia|deliplus|hipercor|alcampo|consum|aliada|auchan|lanta|meque|bm)\b/g;
 const DIA_BRAND_OR_PHRASE_REGEX = /\b(del|de|al|cada)\s+dia\b|\bdia\b/g;
 
 export function stripAccents(value: string): string {

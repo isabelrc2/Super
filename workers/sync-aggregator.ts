@@ -4,36 +4,57 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   getSupabaseAdminClient,
-  type PriceRecordInsert,
-  type SupermarketProductInsert,
+  isSupabaseAdminConfigured,
+  type PromoType,
   type SupermarketSlug,
   type TypedSupabaseClient,
   type UnitType,
 } from '../src/lib/supabase';
 import {
+  fetchWithRetry,
+  type FetchLike,
+  type SleepLike,
+} from './lib/http';
+import { ingestProducts, recordFailedSyncRun } from './lib/ingest';
+import { parsePromoText } from './lib/promo-parser';
+import type { IngestResult, RawSupermarketProduct } from './lib/types';
+import {
   extractQuantityAndUnit,
   normalizeSearchText,
   normalizeUnitType,
   resolveUnitPrice,
+  stripAccents,
 } from './normalizer';
 
 const DEFAULT_POSTAL_CODE = '28010';
 const DEFAULT_MOCK_FILE = 'workers/mock-aggregator-sample.json';
 const STALE_THRESHOLD_MS = 7 * 24 * 60 * 60 * 1000;
-const RECENT_PRICE_WINDOW_MS = 15 * 60 * 1000;
-const UPSERT_CHUNK_SIZE = 200;
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-export const SUPPORTED_AGGREGATOR_SLUGS = ['carrefour', 'dia'] as const;
+export const SUPPORTED_AGGREGATOR_SLUGS = [
+  'carrefour',
+  'eci',
+  'alcampo',
+] as const;
 export type AggregatorSupermarketSlug =
   (typeof SUPPORTED_AGGREGATOR_SLUGS)[number];
 
-export type FetchLike = typeof fetch;
+export type { FetchLike };
+
+export class AggregatorConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AggregatorConfigError';
+  }
+}
 
 export interface ExternalProductPayload {
   external_sku: string;
   supermarket_slug: SupermarketSlug | string;
   ean?: string | null;
   raw_name: string;
+  brand?: string | null;
   price: number | null;
   unit_price?: number | null;
   image_url?: string | null;
@@ -41,6 +62,13 @@ export interface ExternalProductPayload {
   last_updated?: string | null;
   category_name?: string | null;
   unit_type?: string | null;
+  pack_size_text?: string | null;
+  reference_format?: string | null;
+  loyalty_price?: number | null;
+  promo_type?: PromoType | null;
+  promo_min_units?: number | null;
+  promo_text?: string | null;
+  valid_until?: string | null;
 }
 
 export type AggregatorCliOptions = {
@@ -50,12 +78,14 @@ export type AggregatorCliOptions = {
   dryRun: boolean;
   forcePrices: boolean;
   discardStale: boolean;
+  supermarket?: AggregatorSupermarketSlug;
 };
 
 export type MappedAggregatorProduct = {
   supermarket_slug: AggregatorSupermarketSlug;
   external_sku: string;
   ean_barcode: string | null;
+  brand: string | null;
   raw_name: string;
   normalized_search_text: string;
   category_name: string | null;
@@ -65,6 +95,10 @@ export type MappedAggregatorProduct = {
   unit_type: UnitType | null;
   price: number;
   unit_price: number | null;
+  loyalty_price: number | null;
+  promo_type: PromoType | null;
+  promo_min_units: number | null;
+  valid_until: string | null;
   source_updated_at: string | null;
   isStale: boolean;
 };
@@ -76,31 +110,22 @@ export type AggregatorAuditResult = {
   staleOver7Days: number;
   discardedStale: number;
   staleSkus: string[];
+  receivedBySlug: Record<AggregatorSupermarketSlug, number>;
   mappedProducts: MappedAggregatorProduct[];
-};
-
-export type SupermarketPersistSummary = {
-  supermarketSlug: AggregatorSupermarketSlug;
-  storeZoneId: string;
-  productsUpserted: number;
-  priceRecordsInserted: number;
-  priceRecordsSkippedRecent: number;
+  rawProducts: RawSupermarketProduct[];
 };
 
 export type AggregatorSyncSummary = {
   source: 'mock' | 'api';
   postalCode: string;
   dryRun: boolean;
+  targetSupermarkets: AggregatorSupermarketSlug[];
   audit: AggregatorAuditResult;
-  persistence?: SupermarketPersistSummary[];
+  persistence?: IngestResult[];
 };
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function isSupportedSlug(value: string): value is AggregatorSupermarketSlug {
-  return (SUPPORTED_AGGREGATOR_SLUGS as readonly string[]).includes(value);
 }
 
 function toPositiveFinite(value: unknown): number | null {
@@ -121,12 +146,33 @@ function parseIsoTimestamp(raw: string | null | undefined): Date | null {
   return new Date(ms);
 }
 
-function chunkArray<T>(items: T[], chunkSize: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += chunkSize) {
-    chunks.push(items.slice(i, i + chunkSize));
+/**
+ * Normaliza alias habituales de proveedores agregadores hacia los slugs
+ * oficiales de Oleada 3 (`carrefour`, `eci`, `alcampo`).
+ */
+export function normalizeAggregatorSlug(
+  raw: string | null | undefined,
+): AggregatorSupermarketSlug | null {
+  if (!raw || !raw.trim()) {
+    return null;
   }
-  return chunks;
+  const cleaned = stripAccents(raw).toLowerCase().trim().replace(/\s+/g, ' ');
+  switch (cleaned) {
+    case 'carrefour':
+      return 'carrefour';
+    case 'eci':
+    case 'el-corte-ingles':
+    case 'el_corte_ingles':
+    case 'elcorteingles':
+    case 'el corte ingles':
+    case 'hipercor':
+      return 'eci';
+    case 'alcampo':
+    case 'auchan':
+      return 'alcampo';
+    default:
+      return null;
+  }
 }
 
 /**
@@ -139,6 +185,7 @@ export function parseAggregatorCliArgs(argv: string[]): AggregatorCliOptions {
   let dryRun = false;
   let forcePrices = false;
   let discardStale = false;
+  let supermarket: AggregatorSupermarketSlug | undefined;
 
   for (const arg of argv) {
     if (arg === '--mock') {
@@ -171,14 +218,26 @@ export function parseAggregatorCliArgs(argv: string[]): AggregatorCliOptions {
       continue;
     }
 
-    if (arg.startsWith('--postal-code=')) {
-      const value = arg.slice('--postal-code='.length).trim();
+    if (arg.startsWith('--cp=') || arg.startsWith('--postal-code=')) {
+      const value = arg.slice(arg.indexOf('=') + 1).trim();
       if (!/^\d{5}$/.test(value)) {
         throw new Error(
           `Código postal inválido: "${value}". Debe tener exactamente 5 dígitos.`,
         );
       }
       postalCode = value;
+      continue;
+    }
+
+    if (arg.startsWith('--supermarket=')) {
+      const rawValue = arg.slice('--supermarket='.length).trim();
+      const normalized = normalizeAggregatorSlug(rawValue);
+      if (!normalized) {
+        throw new Error(
+          `Supermercado no soportado en agregador Oleada 3: "${rawValue}". Permitidos: ${SUPPORTED_AGGREGATOR_SLUGS.join(', ')}.`,
+        );
+      }
+      supermarket = normalized;
       continue;
     }
 
@@ -194,6 +253,7 @@ export function parseAggregatorCliArgs(argv: string[]): AggregatorCliOptions {
     dryRun,
     forcePrices,
     discardStale,
+    ...(supermarket ? { supermarket } : {}),
   };
 }
 
@@ -216,14 +276,20 @@ function extractPayloadArray(parsed: unknown): ExternalProductPayload[] {
 }
 
 /**
- * Obtiene los productos desde el archivo mock local (`--mock`) o desde la API del agregador.
+ * Obtiene los productos desde el archivo mock local (`--mock`) o desde la API del agregador
+ * con reintentos exponenciales ante HTTP 429/5xx (`fetchWithRetry`).
  */
 export async function fetchAggregatorPayloads(
-  options: Pick<AggregatorCliOptions, 'postalCode' | 'mock' | 'mockFile'>,
+  options: Pick<
+    AggregatorCliOptions,
+    'postalCode' | 'mock' | 'mockFile' | 'supermarket'
+  >,
   deps: {
     fetchFn?: FetchLike;
+    sleepFn?: SleepLike;
     env?: Record<string, string | undefined>;
     readFileFn?: (filePath: string) => Promise<string>;
+    logger?: Pick<Console, 'warn'>;
   } = {},
 ): Promise<ExternalProductPayload[]> {
   if (options.mock) {
@@ -239,22 +305,36 @@ export async function fetchAggregatorPayloads(
   const apiKey = env.AGGREGATOR_API_KEY?.trim();
 
   if (!baseUrl || !apiKey) {
-    throw new Error(
-      'Faltan AGGREGATOR_API_BASE_URL o AGGREGATOR_API_KEY en .env.local. Configúralas para el modo API real o ejecuta con --mock.',
+    throw new AggregatorConfigError(
+      'Faltan AGGREGATOR_API_BASE_URL o AGGREGATOR_API_KEY en .env.local. Configúralas para el modo API real o ejecuta con --mock --dry-run.',
     );
   }
 
-  const fetchFn = deps.fetchFn ?? fetch;
-  const endpoint = `${baseUrl.replace(/\/+$/, '')}/products?postal_code=${encodeURIComponent(options.postalCode)}`;
+  const queryParts = [`postal_code=${encodeURIComponent(options.postalCode)}`];
+  if (options.supermarket) {
+    queryParts.push(`supermarket=${encodeURIComponent(options.supermarket)}`);
+  }
+  const endpoint = `${baseUrl.replace(/\/+$/, '')}/products?${queryParts.join('&')}`;
 
-  const response = await fetchFn(endpoint, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-      'X-API-Key': apiKey,
+  const response = await fetchWithRetry(
+    endpoint,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': 'es-ES,es;q=0.9',
+        'User-Agent': USER_AGENT,
+        Authorization: `Bearer ${apiKey}`,
+        'X-API-Key': apiKey,
+      },
     },
-  });
+    {
+      fetchFn: deps.fetchFn,
+      sleepFn: deps.sleepFn,
+      logger: deps.logger,
+      label: `Agregador (${options.supermarket ?? 'wave3'})`,
+    },
+  );
 
   if (!response.ok) {
     throw new Error(
@@ -266,35 +346,89 @@ export async function fetchAggregatorPayloads(
   return extractPayloadArray(parsed);
 }
 
+function resolvePromoFields(item: ExternalProductPayload): {
+  promoType: PromoType | null;
+  promoMinUnits: number | null;
+} {
+  if (
+    item.promo_type &&
+    (
+      ['none', '3x2', '2nd_50_pct', '2nd_70_pct', 'pack_discount'] as const
+    ).includes(item.promo_type)
+  ) {
+    const minUnits =
+      typeof item.promo_min_units === 'number' &&
+      Number.isInteger(item.promo_min_units) &&
+      item.promo_min_units >= 1
+        ? item.promo_min_units
+        : null;
+    return {
+      promoType: item.promo_type,
+      promoMinUnits: minUnits,
+    };
+  }
+
+  const parsedPromo = parsePromoText(item.promo_text);
+  if (parsedPromo) {
+    return {
+      promoType: parsedPromo.promoType,
+      promoMinUnits: parsedPromo.promoMinUnits,
+    };
+  }
+
+  return { promoType: null, promoMinUnits: null };
+}
+
 /**
- * Audita y normaliza los productos del agregador (Carrefour y Dia).
+ * Audita, normaliza y convierte los productos del agregador de Oleada 3
+ * (`carrefour`, `eci`, `alcampo`) al contrato común `RawSupermarketProduct[]`.
  */
 export function auditAndMapAggregatorProducts(
   payloads: ExternalProductPayload[],
-  options: { now?: Date; discardStale?: boolean } = {},
+  options: {
+    postalCode?: string;
+    now?: Date;
+    discardStale?: boolean;
+    supermarket?: AggregatorSupermarketSlug;
+  } = {},
 ): AggregatorAuditResult {
   const now = options.now ?? new Date();
   const discardStale = options.discardStale ?? false;
+  const postalCode = options.postalCode ?? DEFAULT_POSTAL_CODE;
 
   let discardedNullPrice = 0;
   let discardedInvalid = 0;
   let staleOver7Days = 0;
   let discardedStale = 0;
   const staleSkus: string[] = [];
-  const deduped = new Map<string, MappedAggregatorProduct>();
+  const receivedBySlug: Record<AggregatorSupermarketSlug, number> = {
+    carrefour: 0,
+    eci: 0,
+    alcampo: 0,
+  };
+  const dedupedMapped = new Map<string, MappedAggregatorProduct>();
+  const dedupedRaw = new Map<string, RawSupermarketProduct>();
 
   for (const item of payloads) {
+    const slug = normalizeAggregatorSlug(item.supermarket_slug);
+    if (slug && options.supermarket && slug !== options.supermarket) {
+      continue;
+    }
+
+    if (slug) {
+      receivedBySlug[slug] += 1;
+    }
+
     const priceRaw = toPositiveFinite(item.price);
     if (priceRaw === null) {
       discardedNullPrice += 1;
       continue;
     }
 
-    const slug = item.supermarket_slug?.trim().toLowerCase() ?? '';
     const externalSku = String(item.external_sku ?? '').trim();
     const rawName = item.raw_name?.trim() ?? '';
 
-    if (!isSupportedSlug(slug) || !externalSku || !rawName) {
+    if (!slug || !externalSku || !rawName) {
       discardedInvalid += 1;
       continue;
     }
@@ -314,8 +448,13 @@ export function auditAndMapAggregatorProducts(
     }
 
     const price = round2(priceRaw);
-    const quantity = extractQuantityAndUnit(rawName);
-    const explicitUnit = normalizeUnitType(item.unit_type);
+    const packSizeText = item.pack_size_text?.trim() || null;
+    const quantity =
+      extractQuantityAndUnit(rawName) ??
+      (packSizeText ? extractQuantityAndUnit(packSizeText) : null);
+    const referenceFormat =
+      item.reference_format?.trim() || item.unit_type?.trim() || null;
+    const explicitUnit = normalizeUnitType(referenceFormat);
     const officialUnitPrice = toPositiveFinite(item.unit_price);
     const unitPrice = resolveUnitPrice({
       price,
@@ -323,25 +462,63 @@ export function auditAndMapAggregatorProducts(
       quantity,
     });
     const unitType = explicitUnit ?? quantity?.unit ?? null;
+    const loyaltyPriceRaw = toPositiveFinite(item.loyalty_price);
+    const loyaltyPrice =
+      loyaltyPriceRaw !== null ? round2(loyaltyPriceRaw) : null;
+    const { promoType, promoMinUnits } = resolvePromoFields(item);
+    const parsedValidUntil = parseIsoTimestamp(item.valid_until);
+    const validUntil = parsedValidUntil ? parsedValidUntil.toISOString() : null;
+    const sourceUpdatedAt = parsedUpdated ? parsedUpdated.toISOString() : null;
+    const ean = item.ean?.trim() || null;
+    const brand = item.brand?.trim() || null;
+    const categoryName = item.category_name?.trim() || null;
+    const imageUrl = item.image_url?.trim() || null;
+    const productUrl = item.url?.trim() || null;
 
-    const mapped: MappedAggregatorProduct = {
+    const dedupeKey = `${slug}:${externalSku}`;
+
+    dedupedMapped.set(dedupeKey, {
       supermarket_slug: slug,
       external_sku: externalSku,
-      ean_barcode: item.ean?.trim() || null,
+      ean_barcode: ean,
+      brand,
       raw_name: rawName,
       normalized_search_text: normalizeSearchText(rawName),
-      category_name: item.category_name?.trim() || null,
-      image_url: item.image_url?.trim() || null,
-      product_url: item.url?.trim() || null,
+      category_name: categoryName,
+      image_url: imageUrl,
+      product_url: productUrl,
       net_quantity: quantity?.quantity ?? null,
       unit_type: unitType,
       price,
       unit_price: unitPrice,
-      source_updated_at: parsedUpdated ? parsedUpdated.toISOString() : null,
+      loyalty_price: loyaltyPrice,
+      promo_type: promoType,
+      promo_min_units: promoMinUnits,
+      valid_until: validUntil,
+      source_updated_at: sourceUpdatedAt,
       isStale,
-    };
+    });
 
-    deduped.set(`${slug}:${externalSku}`, mapped);
+    dedupedRaw.set(dedupeKey, {
+      supermarketSlug: slug,
+      externalId: externalSku,
+      ean,
+      name: rawName,
+      brand,
+      price,
+      referencePrice: officialUnitPrice,
+      referenceFormat,
+      packSizeText,
+      categoryPath: categoryName,
+      imageUrl,
+      productUrl,
+      postalCode,
+      sourceUpdatedAt,
+      ...(loyaltyPrice !== null ? { loyaltyPrice } : {}),
+      ...(promoType !== null ? { promoType } : {}),
+      ...(promoMinUnits !== null ? { promoMinUnits } : {}),
+      ...(validUntil !== null ? { validUntil } : {}),
+    });
   }
 
   return {
@@ -351,220 +528,76 @@ export function auditAndMapAggregatorProducts(
     staleOver7Days,
     discardedStale,
     staleSkus,
-    mappedProducts: Array.from(deduped.values()),
+    receivedBySlug,
+    mappedProducts: Array.from(dedupedMapped.values()),
+    rawProducts: Array.from(dedupedRaw.values()),
   };
 }
 
 /**
- * Persiste productos y precios del agregador en Supabase agrupados por supermercado (`carrefour`, `dia`).
+ * Persiste los productos del agregador exclusivamente a través del pipeline común
+ * `workers/lib/ingest.ts` (`ingestProducts`), manteniendo ventana diferencial de 24 h,
+ * circuit breaker ante 0 productos válidos y auditoría en `sync_runs`.
  */
 export async function persistAggregatorProducts(
   supabase: TypedSupabaseClient,
   params: {
     postalCode: string;
-    products: MappedAggregatorProduct[];
+    rawProducts: RawSupermarketProduct[];
+    targetSupermarkets?: readonly AggregatorSupermarketSlug[];
+    receivedBySlug?: Partial<Record<AggregatorSupermarketSlug, number>>;
     forcePrices?: boolean;
     now?: Date;
   },
-): Promise<SupermarketPersistSummary[]> {
-  const now = params.now ?? new Date();
-  const nowIso = now.toISOString();
+): Promise<IngestResult[]> {
+  const targetSlugs: AggregatorSupermarketSlug[] =
+    params.targetSupermarkets && params.targetSupermarkets.length > 0
+      ? [...params.targetSupermarkets]
+      : [...SUPPORTED_AGGREGATOR_SLUGS];
 
-  if (params.products.length === 0) {
-    return [];
+  const bySlug = new Map<AggregatorSupermarketSlug, RawSupermarketProduct[]>();
+  for (const slug of targetSlugs) {
+    bySlug.set(slug, []);
   }
 
-  const bySlug = new Map<
-    AggregatorSupermarketSlug,
-    MappedAggregatorProduct[]
-  >();
-  for (const product of params.products) {
-    const list = bySlug.get(product.supermarket_slug) ?? [];
-    list.push(product);
-    bySlug.set(product.supermarket_slug, list);
+  for (const product of params.rawProducts) {
+    const slug = normalizeAggregatorSlug(product.supermarketSlug);
+    if (!slug || !bySlug.has(slug)) {
+      continue;
+    }
+    bySlug.get(slug)?.push(product);
   }
 
-  const slugs = Array.from(bySlug.keys());
-  const { data: supermarkets, error: superError } = await supabase
-    .from('supermarkets')
-    .select('id, slug')
-    .in('slug', slugs);
+  const results: IngestResult[] = [];
 
-  if (superError) {
-    throw new Error(
-      `Error consultando supermarkets (${slugs.join(', ')}): ${superError.message}`,
-    );
-  }
+  for (const slug of targetSlugs) {
+    const slugProducts = bySlug.get(slug) ?? [];
+    const productsFetched =
+      params.receivedBySlug?.[slug] ?? slugProducts.length;
 
-  const slugToSupermarketId = new Map<string, string>();
-  for (const row of supermarkets ?? []) {
-    slugToSupermarketId.set(row.slug, row.id);
-  }
-
-  const summaries: SupermarketPersistSummary[] = [];
-
-  for (const [slug, slugProducts] of bySlug.entries()) {
-    const supermarketId = slugToSupermarketId.get(slug);
-    if (!supermarketId) {
-      throw new Error(
-        `No se encontró el supermercado "${slug}" en la tabla supermarkets.`,
-      );
-    }
-
-    const { data: storeZone, error: zoneError } = await supabase
-      .from('store_zones')
-      .upsert(
-        {
-          supermarket_id: supermarketId,
-          postal_code: params.postalCode,
-          external_store_id: `aggregator-${slug}-${params.postalCode}`,
-        },
-        { onConflict: 'supermarket_id,postal_code' },
-      )
-      .select('id')
-      .single();
-
-    if (zoneError || !storeZone) {
-      throw new Error(
-        `Error guardando store_zone para ${slug} (CP ${params.postalCode}): ${
-          zoneError?.message ?? 'sin id'
-        }`,
-      );
-    }
-
-    const skuToProductId = new Map<string, string>();
-    const productRows: SupermarketProductInsert[] = slugProducts.map((p) => ({
-      supermarket_id: supermarketId,
-      external_sku: p.external_sku,
-      ean_barcode: p.ean_barcode,
-      raw_name: p.raw_name,
-      normalized_search_text: p.normalized_search_text,
-      category_name: p.category_name,
-      image_url: p.image_url,
-      product_url: p.product_url,
-      net_quantity: p.net_quantity,
-      unit_type: p.unit_type,
-      last_seen_at: nowIso,
-    }));
-
-    for (const batch of chunkArray(productRows, UPSERT_CHUNK_SIZE)) {
-      const { data: upserted, error: upsertError } = await supabase
-        .from('supermarket_products')
-        .upsert(batch, { onConflict: 'supermarket_id,external_sku' })
-        .select('id, external_sku');
-
-      if (upsertError) {
-        throw new Error(
-          `Error en upsert de supermarket_products (${slug}): ${upsertError.message}`,
-        );
-      }
-
-      for (const row of upserted ?? []) {
-        skuToProductId.set(row.external_sku, row.id);
-      }
-    }
-
-    const productIds = Array.from(skuToProductId.values());
-    const latestRecentByProductId = new Map<
-      string,
-      { price: number; unit_price: number | null }
-    >();
-
-    if (!params.forcePrices && productIds.length > 0) {
-      const cutoffIso = new Date(
-        now.getTime() - RECENT_PRICE_WINDOW_MS,
-      ).toISOString();
-
-      for (const idBatch of chunkArray(productIds, UPSERT_CHUNK_SIZE)) {
-        const { data: recentRows, error: recentError } = await supabase
-          .from('price_records')
-          .select('supermarket_product_id, price, unit_price, recorded_at')
-          .eq('store_zone_id', storeZone.id)
-          .in('supermarket_product_id', idBatch)
-          .gte('recorded_at', cutoffIso)
-          .order('recorded_at', { ascending: false });
-
-        if (recentError) {
-          throw new Error(
-            `Error consultando price_records recientes (${slug}): ${recentError.message}`,
-          );
-        }
-
-        for (const row of recentRows ?? []) {
-          if (
-            row.supermarket_product_id &&
-            !latestRecentByProductId.has(row.supermarket_product_id)
-          ) {
-            latestRecentByProductId.set(row.supermarket_product_id, {
-              price: Number(row.price),
-              unit_price:
-                row.unit_price === null ? null : Number(row.unit_price),
-            });
-          }
-        }
-      }
-    }
-
-    const pricesToInsert: PriceRecordInsert[] = [];
-    let priceRecordsSkippedRecent = 0;
-
-    for (const product of slugProducts) {
-      const productId = skuToProductId.get(product.external_sku);
-      if (!productId) {
-        continue;
-      }
-
-      const recent = latestRecentByProductId.get(productId);
-      if (
-        recent &&
-        recent.price === product.price &&
-        recent.unit_price === product.unit_price
-      ) {
-        priceRecordsSkippedRecent += 1;
-        continue;
-      }
-
-      pricesToInsert.push({
-        supermarket_product_id: productId,
-        store_zone_id: storeZone.id,
-        price: product.price,
-        unit_price: product.unit_price,
-        source_updated_at: product.source_updated_at ?? nowIso,
-        recorded_at: nowIso,
-      });
-    }
-
-    for (const batch of chunkArray(pricesToInsert, UPSERT_CHUNK_SIZE)) {
-      const { error: priceError } = await supabase
-        .from('price_records')
-        .insert(batch);
-
-      if (priceError) {
-        throw new Error(
-          `Error insertando price_records (${slug}): ${priceError.message}`,
-        );
-      }
-    }
-
-    summaries.push({
+    const result = await ingestProducts(supabase, slugProducts, {
       supermarketSlug: slug,
-      storeZoneId: storeZone.id,
-      productsUpserted: skuToProductId.size,
-      priceRecordsInserted: pricesToInsert.length,
-      priceRecordsSkippedRecent,
+      postalCode: params.postalCode,
+      externalStoreId: `aggregator:${slug}:${params.postalCode}`,
+      productsFetched,
+      forcePrices: params.forcePrices,
+      now: params.now,
     });
+    results.push(result);
   }
 
-  return summaries;
+  return results;
 }
 
 /**
- * Ejecuta el flujo completo de ingesta y auditoría del agregador (Carrefour y Dia).
+ * Ejecuta el flujo completo de ingesta y auditoría del agregador de Oleada 3
+ * (`carrefour`, `eci`, `alcampo`) delegando la persistencia en `workers/lib/ingest.ts`.
  */
 export async function runAggregatorSync(
   options: AggregatorCliOptions,
   deps: {
     fetchFn?: FetchLike;
+    sleepFn?: SleepLike;
     env?: Record<string, string | undefined>;
     readFileFn?: (filePath: string) => Promise<string>;
     supabase?: TypedSupabaseClient;
@@ -574,20 +607,55 @@ export async function runAggregatorSync(
 ): Promise<AggregatorSyncSummary> {
   const logger = deps.logger ?? console;
   const now = deps.now ?? new Date();
+  const targetSupermarkets: AggregatorSupermarketSlug[] = options.supermarket
+    ? [options.supermarket]
+    : [...SUPPORTED_AGGREGATOR_SLUGS];
 
-  const payloads = await fetchAggregatorPayloads(options, {
-    fetchFn: deps.fetchFn,
-    env: deps.env,
-    readFileFn: deps.readFileFn,
-  });
+  let payloads: ExternalProductPayload[];
+  try {
+    payloads = await fetchAggregatorPayloads(options, {
+      fetchFn: deps.fetchFn,
+      sleepFn: deps.sleepFn,
+      env: deps.env,
+      readFileFn: deps.readFileFn,
+      logger,
+    });
+  } catch (error: unknown) {
+    const isConfigError = error instanceof AggregatorConfigError;
+    if (!options.dryRun && !options.mock && !isConfigError) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      try {
+        const supabase =
+          deps.supabase ??
+          (isSupabaseAdminConfigured() ? getSupabaseAdminClient() : null);
+        if (supabase) {
+          for (const slug of targetSupermarkets) {
+            await recordFailedSyncRun(supabase, {
+              supermarketSlug: slug,
+              postalCode: options.postalCode,
+              errorMessage,
+              productsFetched: 0,
+              now,
+            });
+          }
+        }
+      } catch {
+        // No enmascarar el error original si falla la escritura de auditoría.
+      }
+    }
+    throw error;
+  }
 
   const audit = auditAndMapAggregatorProducts(payloads, {
+    postalCode: options.postalCode,
     now,
     discardStale: options.discardStale,
+    supermarket: options.supermarket,
   });
 
   logger.log(
-    `[Agregador] Origen=${options.mock ? `mock (${options.mockFile})` : 'api'} | CP=${options.postalCode}`,
+    `[Agregador] Origen=${options.mock ? `mock (${options.mockFile})` : 'api'} | CP=${options.postalCode} | Cadenas=${targetSupermarkets.join(',')}`,
   );
   logger.log(
     `[Agregador] Auditoría -> total_recibidos=${audit.totalReceived}, descartados_price_null=${audit.discardedNullPrice}, descartados_invalidos=${audit.discardedInvalid}, desactualizados_>7d=${audit.staleOver7Days}${
@@ -601,25 +669,29 @@ export async function runAggregatorSync(
     );
   }
 
-  let persistence: SupermarketPersistSummary[] | undefined;
+  let persistence: IngestResult[] | undefined;
 
   if (!options.dryRun) {
     const supabase = deps.supabase ?? getSupabaseAdminClient();
     persistence = await persistAggregatorProducts(supabase, {
       postalCode: options.postalCode,
-      products: audit.mappedProducts,
+      rawProducts: audit.rawProducts,
+      targetSupermarkets,
+      receivedBySlug: audit.receivedBySlug,
       forcePrices: options.forcePrices,
       now,
     });
 
     for (const item of persistence) {
       logger.log(
-        `[Agregador] Persistencia ${item.supermarketSlug} OK -> store_zone=${item.storeZoneId}, productos=${item.productsUpserted}, precios_insertados=${item.priceRecordsInserted}, omitidos_recientes=${item.priceRecordsSkippedRecent}`,
+        `[Agregador] Ingesta ${item.supermarketSlug} (${item.status}) -> sync_run=${item.syncRunId}, store_zone=${item.storeZoneId ?? 'null'}, productos=${item.productsUpserted}, precios_insertados=${item.pricesInserted}, omitidos_24h=${item.pricesSkippedUnchanged}${
+          item.circuitBreakerTriggered ? ' [CIRCUIT BREAKER]' : ''
+        }`,
       );
     }
   } else {
     logger.log(
-      `[Agregador] Modo --dry-run activo: ${audit.mappedProducts.length} productos listos (sin escritura en Supabase).`,
+      `[Agregador] Modo --dry-run activo: ${audit.rawProducts.length} productos listos (sin escritura en Supabase).`,
     );
   }
 
@@ -627,6 +699,7 @@ export async function runAggregatorSync(
     source: options.mock ? 'mock' : 'api',
     postalCode: options.postalCode,
     dryRun: options.dryRun,
+    targetSupermarkets,
     audit,
     persistence,
   };
@@ -641,7 +714,10 @@ function loadLocalEnv(): void {
 async function main(): Promise<void> {
   loadLocalEnv();
   const options = parseAggregatorCliArgs(process.argv.slice(2));
-  await runAggregatorSync(options);
+  const summary = await runAggregatorSync(options);
+  if (summary.persistence?.some((item) => item.status === 'error')) {
+    process.exitCode = 1;
+  }
 }
 
 const isDirectExecution =

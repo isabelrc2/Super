@@ -23,6 +23,8 @@ const MARKET_BADGES: Record<string, string> = {
   bm: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600/20',
   ahorramas: 'bg-orange-50 text-orange-800 ring-1 ring-orange-600/20',
   carrefour: 'bg-sky-50 text-sky-800 ring-1 ring-sky-600/20',
+  alcampo: 'bg-violet-50 text-violet-800 ring-1 ring-violet-600/20',
+  eci: 'bg-teal-50 text-teal-800 ring-1 ring-teal-600/20',
 };
 
 function formatUnitPrice(value: number, unitType: string | null): string {

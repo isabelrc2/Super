@@ -174,6 +174,24 @@ describe('matchCatalogInMemory (cascada completa de 3 niveles)', () => {
         raw_name: 'Leche entera Alipende 1l',
         brand: 'ALIPENDE',
       }),
+      mk({
+        id: 'crf1',
+        supermarket_slug: 'carrefour',
+        raw_name: 'Leche entera Carrefour brik 1 L',
+        brand: 'Carrefour',
+      }),
+      mk({
+        id: 'alc1',
+        supermarket_slug: 'alcampo',
+        raw_name: 'Leche entera Auchan pack 6 x 1 L',
+        brand: 'Auchan',
+      }),
+      mk({
+        id: 'eci1',
+        supermarket_slug: 'eci',
+        raw_name: 'Leche entera El Corte Inglés brik 1 L',
+        brand: 'El Corte Inglés',
+      }),
     ]);
 
     const am = result.assignments.get('m1');
@@ -181,15 +199,24 @@ describe('matchCatalogInMemory (cascada completa de 3 niveles)', () => {
     const ac = result.assignments.get('co1');
     const ab = result.assignments.get('bm1');
     const aa = result.assignments.get('ah1');
+    const acrf = result.assignments.get('crf1');
+    const aalc = result.assignments.get('alc1');
+    const aeci = result.assignments.get('eci1');
     expect(am?.level).toBe(2);
     expect(ad?.level).toBe(2);
     expect(ac?.level).toBe(2);
     expect(ab?.level).toBe(2);
     expect(aa?.level).toBe(2);
+    expect(acrf?.level).toBe(2);
+    expect(aalc?.level).toBe(2);
+    expect(aeci?.level).toBe(2);
     expect(am?.canonicalId).toBe(ad?.canonicalId);
     expect(ad?.canonicalId).toBe(ac?.canonicalId);
     expect(ac?.canonicalId).toBe(ab?.canonicalId);
     expect(ab?.canonicalId).toBe(aa?.canonicalId);
+    expect(aa?.canonicalId).toBe(acrf?.canonicalId);
+    expect(acrf?.canonicalId).toBe(aalc?.canonicalId);
+    expect(aalc?.canonicalId).toBe(aeci?.canonicalId);
     expect(result.stats.threePlusSupermarketGroups).toBe(1);
   });
 

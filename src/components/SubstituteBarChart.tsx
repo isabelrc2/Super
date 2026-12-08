@@ -56,6 +56,16 @@ const MARKET_BAR_STYLES: Record<
     dot: 'bg-sky-600',
     bar: 'bg-sky-500/80',
   },
+  alcampo: {
+    badge: 'bg-violet-50 text-violet-800 ring-1 ring-violet-600/20',
+    dot: 'bg-violet-600',
+    bar: 'bg-violet-500/80',
+  },
+  eci: {
+    badge: 'bg-teal-50 text-teal-800 ring-1 ring-teal-600/20',
+    dot: 'bg-teal-600',
+    bar: 'bg-teal-500/80',
+  },
 };
 
 function getMarketStyle(slug: string) {

@@ -116,6 +116,31 @@ export async function cleanupSupermarketMocks(
     }
   }
 
+  if (market.data_source === 'third_party_aggregator') {
+    const { error: zoneDeleteError } = await supabase
+      .from('store_zones')
+      .delete()
+      .eq('supermarket_id', market.id)
+      .like('external_store_id', 'aggregator-%');
+
+    if (zoneDeleteError) {
+      throw new Error(
+        `Error eliminando store_zones mock de "${market.slug}": ${zoneDeleteError.message}`,
+      );
+    }
+
+    const { error: canonicalDeleteError } = await supabase
+      .from('canonical_products')
+      .delete()
+      .like('canonical_key', `ind:${market.slug}:%`);
+
+    if (canonicalDeleteError) {
+      throw new Error(
+        `Error eliminando canonical_products huérfanos de "${market.slug}": ${canonicalDeleteError.message}`,
+      );
+    }
+  }
+
   let dataSourceUpdated = false;
   if (
     options.updateDataSource &&

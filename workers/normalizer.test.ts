@@ -302,6 +302,24 @@ describe('normalizeSearchText', () => {
       'aceite oliva 1 l',
     );
   });
+
+  it('elimina las marcas blancas de El Corte Inglés (El Corte Inglés, Aliada, Hipercor) y Alcampo (Alcampo, Auchan)', () => {
+    expect(normalizeSearchText('Leche entera El Corte Inglés 1 L')).toBe(
+      'leche entera 1 l',
+    );
+    expect(normalizeSearchText('Macarrones Aliada 500 g')).toBe(
+      'macarrones 500 g',
+    );
+    expect(normalizeSearchText('Aceite oliva Hipercor 1 L')).toBe(
+      'aceite oliva 1 l',
+    );
+    expect(normalizeSearchText('Arroz redondo Alcampo 1 kg')).toBe(
+      'arroz redondo 1 kg',
+    );
+    expect(normalizeSearchText('Leche entera Auchan pack 6 x 1 L')).toBe(
+      'leche entera pack 6 x 1 l',
+    );
+  });
 });
 
 describe('resolveUnitPrice', () => {

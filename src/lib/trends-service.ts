@@ -233,6 +233,9 @@ export function mapTrendRowsToRadarItems(params: {
   const items: TrendRadarItem[] = [];
 
   for (const row of rows) {
+    if (!isPriceRecordValid(row.valid_until, now)) {
+      continue;
+    }
     const product = productsById.get(row.supermarket_product_id);
     if (!product || !product.supermarket_id) {
       continue;
@@ -545,7 +548,7 @@ async function fetchCrossStoreHighlights(
   const { data: priceRows, error: priceError } = await supabase
     .from('price_records')
     .select(
-      'id, supermarket_product_id, store_zone_id, price, unit_price, valid_until, source_updated_at, recorded_at',
+      'id, supermarket_product_id, store_zone_id, price, unit_price, loyalty_price, valid_until, data_origin, source_updated_at, recorded_at',
     )
     .in('store_zone_id', activeZoneIds)
     .in('supermarket_product_id', productIds)
@@ -593,10 +596,16 @@ async function fetchCrossStoreHighlights(
       formattedFormat: formatNetQuantity(netQty, p.unit_type),
       price: Number(latest.price),
       unitPrice,
+      loyaltyPrice:
+        latest.loyalty_price === null || latest.loyalty_price === undefined
+          ? null
+          : Number(latest.loyalty_price),
+      validUntil: latest.valid_until ?? null,
       recordedAt: latest.recorded_at,
       sourceUpdatedAt: latest.source_updated_at,
       effectiveUpdatedAt,
       isStale: isOlderThanSevenDays(effectiveUpdatedAt, now),
+      dataOrigin: latest.data_origin ?? null,
       supermarket: {
         slug: market.slug,
         name: market.name,

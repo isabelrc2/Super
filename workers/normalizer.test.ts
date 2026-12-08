@@ -321,9 +321,18 @@ describe('normalizeSearchText', () => {
     );
   });
 
-  it('elimina las marcas blancas de Lidl (Milbona, Kania, Baresa, Lidl) y Aldi (Milsani, GutBio, Aldi)', () => {
+  it('elimina las marcas blancas de Lidl (Milbona, Nixe, Vemondo, Ocean Sea, Kania, Baresa, Lidl) y Aldi (Milsani, Myvay, GutBio, Barissimo, Aldi)', () => {
     expect(normalizeSearchText('Leche entera Milbona 1 L')).toBe(
       'leche entera 1 l',
+    );
+    expect(normalizeSearchText('NIXE Atún claro natural 6 x 80 g')).toBe(
+      'atun claro natural 6 x 80 g',
+    );
+    expect(normalizeSearchText('Vemondo Bebida de avena con calcio 1 L')).toBe(
+      'bebida de avena con calcio 1 l',
+    );
+    expect(normalizeSearchText('Ocean Sea Rodajas de pez emperador 200 g')).toBe(
+      'rodajas de pez emperador 200 g',
     );
     expect(normalizeSearchText('Salsa yogurt Kania Lidl 300 ml')).toBe(
       'salsa yogurt 300 ml',
@@ -331,8 +340,18 @@ describe('normalizeSearchText', () => {
     expect(normalizeSearchText('Leche entera Milsani Aldi 1 L')).toBe(
       'leche entera 1 l',
     );
+    expect(normalizeSearchText('Bebida de almendras MYVAY 1 L')).toBe(
+      'bebida de almendras 1 l',
+    );
     expect(normalizeSearchText('Avena ecológica GutBio 500 g')).toBe(
       'avena ecologica 500 g',
+    );
+    expect(normalizeSearchText('Café molido natural Barissimo 250 g')).toBe(
+      'cafe molido natural 250 g',
+    );
+    // Conserva "Special K" y el atributo "bio"
+    expect(normalizeSearchText('Cereales Special K bio 375 g')).toBe(
+      'cereales special k bio 375 g',
     );
   });
 });
@@ -393,6 +412,8 @@ describe('normalizeUnitType', () => {
     expect(normalizeUnitType('KG.PESO ESC')).toBe('kg');
     expect(normalizeUnitType('kg. peso esc.')).toBe('kg');
     expect(normalizeUnitType('kg p.e.')).toBe('kg');
+    expect(normalizeUnitType('capsula')).toBe('ud');
+    expect(normalizeUnitType('Cápsulas')).toBe('ud');
   });
 
   it('devuelve null para formatos desconocidos o vacíos', () => {

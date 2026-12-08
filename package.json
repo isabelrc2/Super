@@ -22,7 +22,9 @@
     "audit:normalizer": "tsx --env-file-if-exists=.env.local workers/audit-normalizer.ts",
     "sync:aggregator": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts",
     "sync:aggregator:mock": "tsx --env-file-if-exists=.env.local workers/sync-aggregator.ts --mock",
-    "sync:open-prices": "tsx --env-file-if-exists=.env.local workers/sync-open-prices.ts"
+    "sync:open-prices": "tsx --env-file-if-exists=.env.local workers/sync-open-prices.ts",
+    "sync:aldi": "tsx --env-file-if-exists=.env.local workers/sync-aldi.ts",
+    "sync:lidl": "tsx --env-file-if-exists=.env.local workers/sync-lidl.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

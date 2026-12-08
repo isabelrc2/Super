@@ -203,10 +203,10 @@ CREATE POLICY "delete_own_receipt_uploads" ON public.receipt_uploads
 - **Modificar:**
   - `src/lib/normalizer.ts` (`workers/normalizer.test.ts`) y `workers/match-products.ts` (`workers/match-products.test.ts`): afinar todas las marcas blancas de Lidl (*Milbona*, *Realvalle*, *Baresa*, *Alesto*, *Chef Select*, *Cien*, *W5*, *Formil*, *Combino*, *Solevita*, *Crownfield*, *Gelatelli*) y Aldi (*Milsani*, *GutBio*, *El Horno*, *La Cocina*, *Esselt*, *Tandil*, *Lacura*, *Moser Roth*).
   - `.github/workflows/sync-prices.yml`: ejecutar `sync:aldi` y `sync:lidl` (lunes y jueves o diario ligero con `continue-on-error: true`) antes de `sync:match` y `sync:trends`.
-- **Criterios de aceptación:**
-  - [ ] Ofertas caducadas (`valid_until < NOW()`) nunca aparecen como vigentes en `/` ni en `/ofertas`.
-  - [ ] Precios *Lidl Plus* se muestran como `loyalty_price` y se aplican en `/listas/[id]/optimizar` solo cuando el usuario marca la tarjeta `lidl_plus`.
-  - [ ] Ingesta verificada en `sync_runs`, cruce en `canonical_products` frente a las 5 cadenas directas y `npm test` + `npm run build` en verde.
+- **Criterios de aceptación (Sprint 23 completado):**
+  - [x] Ofertas caducadas (`valid_until < NOW()`) nunca aparecen como vigentes en `/` ni en `/ofertas` (filtrado SQL + validación en tiempo real `isPriceRecordValid` en `selectLatestPriceRecords` y `mapTrendRowsToRadarItems`).
+  - [x] Precios *Lidl Plus* se muestran como `loyalty_price` en `/` y `/ofertas` (manteniendo ordenación por PVP general) y se aplican en `/listas/[id]/optimizar` únicamente cuando el usuario activa la tarjeta `lidl_plus`.
+  - [x] Ingesta verificada en `sync_runs` (`aldi`: `2.525` productos únicos — `2.815` catálogo fijo + `76` ofertas semanales; `lidl`: `101` ofertas semanales vigentes con `15` precios *Lidl Plus*; ventana diferencial 24 h verificada con `0` duplicados), cruce en `canonical_products` (**`3.901` grupos en 2+ supermercados**, **`851` en 3+ supermercados**, cobertura global `98,87 %`), `npm test` (`253/253`), `npm run typecheck` y `npm run build` en verde.
 
 ---
 

@@ -53,6 +53,23 @@ function round4(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
+function sameNullableTimestamp(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  const normA = a ?? null;
+  const normB = b ?? null;
+  if (normA === normB) {
+    return true;
+  }
+  if (normA === null || normB === null) {
+    return false;
+  }
+  const msA = Date.parse(normA);
+  const msB = Date.parse(normB);
+  return Number.isFinite(msA) && Number.isFinite(msB) && msA === msB;
+}
+
 function toPositiveNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '') {
     return null;
@@ -104,6 +121,7 @@ export function resolveReferencePricing(
     .trim()
     .toLowerCase()
     .replace(/\.+$/, '')
+    .replace(/-/g, ' ')
     .replace(/\s+/g, ' ');
 
   if (
@@ -461,6 +479,7 @@ export async function ingestProducts(
         base_quantity: number | null | undefined;
         loyalty_price: number | null | undefined;
         promo_type: string | null | undefined;
+        valid_until: string | null | undefined;
         recordedAtMs: number;
       }
     >();
@@ -474,7 +493,7 @@ export async function ingestProducts(
         const { data: recentRows, error: recentError } = await supabase
           .from('price_records')
           .select(
-            'supermarket_product_id, price, unit_price, base_quantity, loyalty_price, promo_type, recorded_at',
+            'supermarket_product_id, price, unit_price, base_quantity, loyalty_price, promo_type, valid_until, recorded_at',
           )
           .eq('store_zone_id', storeZone.id)
           .in('supermarket_product_id', idBatch)
@@ -520,6 +539,7 @@ export async function ingestProducts(
                     ? null
                     : round2(Number(row.loyalty_price)),
               promo_type: row.promo_type,
+              valid_until: row.valid_until,
               recordedAtMs,
             });
           }
@@ -540,6 +560,7 @@ export async function ingestProducts(
         product.net_quantity === null ? null : round4(product.net_quantity);
       const nextLoyaltyPrice = product.loyalty_price ?? null;
       const nextPromoType = product.promo_type ?? 'none';
+      const nextValidUntil = product.valid_until ?? null;
 
       const recent = latestRecentByProductId.get(productId);
       if (recent) {
@@ -558,6 +579,9 @@ export async function ingestProducts(
         const samePromoType =
           recent.promo_type === undefined ||
           (recent.promo_type ?? 'none') === nextPromoType;
+        const sameValidUntil =
+          recent.valid_until === undefined ||
+          sameNullableTimestamp(recent.valid_until, nextValidUntil);
 
         if (
           withinWindow &&
@@ -565,7 +589,8 @@ export async function ingestProducts(
           sameUnitPrice &&
           sameBaseQuantity &&
           sameLoyaltyPrice &&
-          samePromoType
+          samePromoType &&
+          sameValidUntil
         ) {
           pricesSkippedUnchanged += 1;
           continue;

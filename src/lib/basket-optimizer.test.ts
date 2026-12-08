@@ -244,6 +244,50 @@ describe('computeEffectiveLinePricing (promociones y tarjetas club)', () => {
     expect(withCard.effectiveUnitPrice).toBe(2.62);
     expect(withCard.lineSavings).toBe(0.66);
   });
+
+  it('aplica el precio Lidl Plus (loyalty_price) únicamente cuando el usuario activa la tarjeta lidl_plus', () => {
+    const lidlItem = makeItem({
+      itemId: 'almendras',
+      displayName: 'Almendra natural',
+      quantity: 1,
+      quantityUnit: 'ud',
+      candidates: [
+        makeCandidate({
+          productId: 'lidl-alesto-1',
+          rawName: 'ALESTO Almendra natural 200 g',
+          netQuantity: 0.2,
+          unitType: 'kg',
+          currentPrice: 2.25,
+          currentUnitPrice: 11.25,
+          loyaltyPrice: 1.85,
+          supermarket: { id: 's-lidl', slug: 'lidl', name: 'Lidl' },
+        }),
+      ],
+    });
+
+    const withoutLidlPlus = optimizeShoppingBasket({
+      items: [lidlItem],
+      supermarkets: [{ id: 's-lidl', slug: 'lidl', name: 'Lidl' }],
+      excludedProductIds: new Set(),
+      loyaltyCards: ['club_dia'],
+    });
+    expect(withoutLidlPlus.optimalSplit.totalPrice).toBe(2.25);
+    expect(
+      withoutLidlPlus.optimalSplit.allocations[0]?.appliedLoyaltyCard,
+    ).toBe(false);
+
+    const withLidlPlus = optimizeShoppingBasket({
+      items: [lidlItem],
+      supermarkets: [{ id: 's-lidl', slug: 'lidl', name: 'Lidl' }],
+      excludedProductIds: new Set(),
+      loyaltyCards: ['lidl_plus'],
+    });
+    expect(withLidlPlus.optimalSplit.totalPrice).toBe(1.85);
+    expect(withLidlPlus.optimalSplit.allocations[0]?.appliedLoyaltyCard).toBe(
+      true,
+    );
+    expect(withLidlPlus.optimalSplit.promoAndLoyaltySavings).toBe(0.4);
+  });
 });
 
 describe('optimizeShoppingBasket (filtros subjetivos, promos, peso y 3 escenarios)', () => {

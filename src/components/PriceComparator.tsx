@@ -17,6 +17,7 @@ import {
 } from '@/lib/nutrition-service';
 import {
   formatDataOriginLabel,
+  formatLoyaltyCardLabel,
   type FreshnessItem,
   type SearchCanonicalGroup,
   type SearchProductItem,
@@ -165,6 +166,20 @@ const NUTRISCORE_BADGE_STYLES: Record<NutriscoreGrade, string> = {
   d: 'bg-orange-500 text-white',
   e: 'bg-rose-600 text-white',
 };
+
+function formatShortDateEs(iso: string | null | undefined): string | null {
+  if (!iso) {
+    return null;
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return new Intl.DateTimeFormat('es-ES', {
+    day: '2-digit',
+    month: 'short',
+  }).format(date);
+}
 
 function formatDateTimeEs(iso: string | null): string {
   if (!iso) {
@@ -1355,6 +1370,23 @@ export default function PriceComparator({
                                 formatDataOriginLabel(item.dataOrigin) && (
                                   <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700 ring-1 ring-stone-300/80">
                                     {formatDataOriginLabel(item.dataOrigin)}
+                                  </span>
+                                )}
+                              {item.validUntil &&
+                                formatShortDateEs(item.validUntil) && (
+                                  <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 ring-1 ring-blue-600/20">
+                                    Hasta {formatShortDateEs(item.validUntil)}
+                                  </span>
+                                )}
+                              {typeof item.loyaltyPrice === 'number' &&
+                                item.loyaltyPrice > 0 &&
+                                item.loyaltyPrice < item.price && (
+                                  <span className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900 ring-1 ring-amber-600/25">
+                                    Con{' '}
+                                    {formatLoyaltyCardLabel(
+                                      item.supermarket.slug,
+                                    )}
+                                    : {formatCurrencyEs(item.loyaltyPrice)}
                                   </span>
                                 )}
                               {item.isStale && (

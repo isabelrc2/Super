@@ -243,6 +243,32 @@ describe('mapTrendRowsToRadarItems y filterPersonalWatchAlerts', () => {
     expect(shrinkItem?.formattedFormat).toBe('450 g');
   });
 
+  it('descarta en tiempo real ofertas caducadas (valid_until < now) aunque permanezcan en la vista materializada', () => {
+    const expiredRow: ProductPriceTrendRow = {
+      ...rows[0]!,
+      supermarket_product_id: 'p-drop',
+      valid_until: '2026-12-05T11:59:59.000Z', // 1 segundo antes de NOW (12:00:00Z)
+    };
+    const activeRow: ProductPriceTrendRow = {
+      ...rows[1]!,
+      supermarket_product_id: 'p-shrink',
+      valid_until: '2026-12-06T22:59:59.000Z',
+    };
+
+    const mapped = mapTrendRowsToRadarItems({
+      rows: [expiredRow, activeRow],
+      productsById,
+      supermarketsById,
+      historyByProductId: new Map(),
+      sortMode: 'drops',
+      now: NOW,
+    });
+
+    expect(mapped).toHaveLength(1);
+    expect(mapped[0]?.productId).toBe('p-shrink');
+    expect(mapped[0]?.validUntil).toBe('2026-12-06T22:59:59.000Z');
+  });
+
   it('filtra alertas personales de price_watchlists respetando target_unit_price y min_drop_percent', () => {
     const mapped = mapTrendRowsToRadarItems({
       rows,

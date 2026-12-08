@@ -13,15 +13,29 @@ export type QuantityAndUnit = {
  */
 export const WHITE_LABEL_BRANDS = [
   'el corte ingles selection',
+  'asia green garden',
+  'trattoria alfredo',
+  'la cocina de aldi',
   'el corte ingles',
+  'el cultivador',
+  'finest bakery',
+  'golden bridge',
   'bosque verde',
+  'sal de plata',
   'chef select',
+  'pleno sabor',
+  'trader joes',
   'el mercado',
   'bm selecta',
   'crownfield',
   'moser roth',
+  'sun snacks',
+  'barissimo',
+  'fin carre',
   'gelatelli',
+  'grandessa',
   'hacendado',
+  'ocean sea',
   'carrefour',
   'ahorramas',
   'realvalle',
@@ -32,11 +46,20 @@ export const WHITE_LABEL_BRANDS = [
   'deliplus',
   'hipercor',
   'el horno',
+  'freshona',
+  'bellarom',
+  'floralys',
+  'dentalux',
+  'la tabla',
+  'biscotto',
+  'choceur',
   'alcampo',
   'milbona',
   'combino',
   'milsani',
   'gut bio',
+  'vemondo',
+  'maribel',
   'consum',
   'aliada',
   'auchan',
@@ -47,10 +70,21 @@ export const WHITE_LABEL_BRANDS = [
   'esselt',
   'tandil',
   'lacura',
+  'sondey',
+  'dulano',
+  'doussy',
+  'lupilu',
+  'cachet',
   'lanta',
   'meque',
   'kania',
+  'pikok',
+  'pilos',
+  'argus',
+  'myvay',
+  'romeo',
   'cien',
+  'nixe',
   'lidl',
   'aldi',
   'dia',
@@ -363,9 +397,7 @@ export function normalizeUnitType(
   }
 
   switch (
-    format
-      .trim()
-      .toLowerCase()
+    stripAccents(format.trim().toLowerCase())
       .replace(/\.+$/, '')
       .replace(/^1\s+/, '')
   ) {
@@ -393,6 +425,8 @@ export function normalizeUnitType(
     case 'unid':
     case 'unidad':
     case 'unidades':
+    case 'capsula':
+    case 'capsulas':
       return 'ud';
     default:
       return null;

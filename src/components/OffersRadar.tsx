@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import PriceSparkline from '@/components/PriceSparkline';
 import {
   formatDataOriginLabel,
+  formatLoyaltyCardLabel,
   type SearchCanonicalGroup,
 } from '@/lib/search-service';
 import type {
@@ -171,6 +172,25 @@ function TrendCard({
             formatDataOriginLabel(item.dataOrigin) && (
               <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-700 ring-1 ring-stone-300/80">
                 {formatDataOriginLabel(item.dataOrigin)}
+              </span>
+            )}
+
+          {item.validUntil && !Number.isNaN(Date.parse(item.validUntil)) && (
+            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 ring-1 ring-blue-600/20">
+              Hasta{' '}
+              {new Intl.DateTimeFormat('es-ES', {
+                day: '2-digit',
+                month: 'short',
+              }).format(new Date(item.validUntil))}
+            </span>
+          )}
+
+          {typeof item.loyaltyPrice === 'number' &&
+            item.loyaltyPrice > 0 &&
+            item.loyaltyPrice < item.currentPrice && (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900 ring-1 ring-amber-600/25">
+                Con {formatLoyaltyCardLabel(item.supermarket.slug)}:{' '}
+                {formatEuroEs(item.loyaltyPrice)}
               </span>
             )}
         </div>

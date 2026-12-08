@@ -308,4 +308,57 @@ describe('matchCatalogInMemory (cascada completa de 3 niveles)', () => {
       result.assignments.get('co-ast')?.canonicalId,
     );
   });
+
+  it('Nivel 2: cruza marcas blancas reales de Lidl (Nixe, Vemondo) y Aldi (Myvay, BIO) frente a cadenas directas', () => {
+    const result = matchCatalogInMemory([
+      mk({
+        id: 'merc-avena',
+        supermarket_slug: 'mercadona',
+        raw_name: 'Bebida de avena con calcio Hacendado 1 L',
+        brand: 'Hacendado',
+        unit_type: 'l',
+      }),
+      mk({
+        id: 'lidl-avena',
+        supermarket_slug: 'lidl',
+        raw_name: 'Vemondo Bebida de avena con calcio 6x1 l',
+        brand: 'Vemondo',
+        unit_type: 'l',
+      }),
+      mk({
+        id: 'aldi-avena',
+        supermarket_slug: 'aldi',
+        raw_name: 'Bebida de avena con calcio MYVAY 1 l',
+        brand: 'MYVAY',
+        unit_type: 'l',
+      }),
+      mk({
+        id: 'merc-atun',
+        supermarket_slug: 'mercadona',
+        raw_name: 'Atún claro natural Hacendado pack 6 x 80 g',
+        brand: 'Hacendado',
+        unit_type: 'kg',
+      }),
+      mk({
+        id: 'lidl-atun',
+        supermarket_slug: 'lidl',
+        raw_name: 'NIXE Atún claro natural',
+        brand: 'NIXE',
+        unit_type: 'kg',
+      }),
+    ]);
+
+    expect(result.assignments.get('lidl-avena')?.level).toBe(2);
+    expect(result.assignments.get('aldi-avena')?.level).toBe(2);
+    expect(result.assignments.get('lidl-avena')?.canonicalId).toBe(
+      result.assignments.get('merc-avena')?.canonicalId,
+    );
+    expect(result.assignments.get('aldi-avena')?.canonicalId).toBe(
+      result.assignments.get('merc-avena')?.canonicalId,
+    );
+    expect(result.assignments.get('lidl-atun')?.level).toBe(2);
+    expect(result.assignments.get('lidl-atun')?.canonicalId).toBe(
+      result.assignments.get('merc-atun')?.canonicalId,
+    );
+  });
 });

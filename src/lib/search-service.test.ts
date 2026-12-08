@@ -6,6 +6,7 @@ import {
   buildSearchTokens,
   executeProductSearch,
   formatDataOriginLabel,
+  formatLoyaltyCardLabel,
   formatNetQuantity,
   groupSearchItemsByCanonical,
   isEanQuery,
@@ -710,7 +711,7 @@ describe('filtros nutricionales, alérgenos y €/100 g proteína en search-serv
     expect(response.status).toBe(400);
   });
 
-  it('formatDataOriginLabel devuelve etiquetas discretas legibles para cada origen', () => {
+  it('formatDataOriginLabel y formatLoyaltyCardLabel devuelven etiquetas discretas legibles', () => {
     expect(formatDataOriginLabel('ecommerce_api')).toBe('Tienda online');
     expect(formatDataOriginLabel('open_prices')).toBe('Open Prices');
     expect(formatDataOriginLabel('aggregator_apify')).toBe('Catálogo web');
@@ -718,5 +719,9 @@ describe('filtros nutricionales, alérgenos y €/100 g proteína en search-serv
     expect(formatDataOriginLabel('receipt_ocr')).toBe('Ticket verificado');
     expect(formatDataOriginLabel('aisle_scanner')).toBe('Precio en tienda');
     expect(formatDataOriginLabel(null)).toBeNull();
+    expect(formatLoyaltyCardLabel('lidl')).toBe('Lidl Plus');
+    expect(formatLoyaltyCardLabel('dia')).toBe('Club Dia');
+    expect(formatLoyaltyCardLabel('consum')).toBe('Mundo Consum');
+    expect(formatLoyaltyCardLabel('other')).toBe('Precio Club');
   });
 });

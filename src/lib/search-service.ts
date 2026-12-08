@@ -61,6 +61,32 @@ export function formatDataOriginLabel(
   }
 }
 
+/**
+ * Etiqueta comercial del programa de fidelización para mostrar `loyalty_price`.
+ */
+export function formatLoyaltyCardLabel(
+  supermarketSlug: string | null | undefined,
+): string {
+  switch (supermarketSlug?.trim().toLowerCase()) {
+    case 'lidl':
+      return 'Lidl Plus';
+    case 'dia':
+      return 'Club Dia';
+    case 'consum':
+      return 'Mundo Consum';
+    case 'carrefour':
+      return 'Club Carrefour';
+    case 'bm':
+      return 'Cuenta BM';
+    case 'alcampo':
+      return 'Club Alcampo';
+    case 'eci':
+      return 'Tarjeta ECI';
+    default:
+      return 'Precio Club';
+  }
+}
+
 export type SearchMode = 'empty' | 'ean' | 'text' | 'raw_name';
 
 export type FreshnessItem = {
@@ -98,6 +124,8 @@ export type SearchProductItem = {
   formattedFormat: string;
   price: number;
   unitPrice: number | null;
+  loyaltyPrice?: number | null;
+  validUntil?: string | null;
   recordedAt: string | null;
   sourceUpdatedAt: string | null;
   effectiveUpdatedAt: string | null;
@@ -928,6 +956,7 @@ export async function executeProductSearch(
         | 'store_zone_id'
         | 'price'
         | 'unit_price'
+        | 'loyalty_price'
         | 'valid_until'
         | 'data_origin'
         | 'source_updated_at'
@@ -940,7 +969,7 @@ export async function executeProductSearch(
       const { data: batchRows, error: pricesError } = await supabase
         .from('price_records')
         .select(
-          'id, supermarket_product_id, store_zone_id, price, unit_price, valid_until, data_origin, source_updated_at, recorded_at',
+          'id, supermarket_product_id, store_zone_id, price, unit_price, loyalty_price, valid_until, data_origin, source_updated_at, recorded_at',
         )
         .in('store_zone_id', activeZoneIds)
         .in('supermarket_product_id', idBatch)
@@ -1019,6 +1048,12 @@ export async function executeProductSearch(
       formattedFormat: formatNetQuantity(netQuantity, product.unit_type),
       price: Number(latestPrice.price),
       unitPrice,
+      loyaltyPrice:
+        latestPrice.loyalty_price === null ||
+        latestPrice.loyalty_price === undefined
+          ? null
+          : Number(latestPrice.loyalty_price),
+      validUntil: latestPrice.valid_until ?? null,
       recordedAt: latestPrice.recorded_at,
       sourceUpdatedAt: latestPrice.source_updated_at,
       effectiveUpdatedAt,

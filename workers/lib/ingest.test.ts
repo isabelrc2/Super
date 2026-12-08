@@ -299,6 +299,30 @@ describe('normalizeRawProduct', () => {
     expect(consumLv?.unit_type).toBeNull();
     expect(consumLv?.unit_price).toBeNull();
     expect(consumLv?.unrecognizedReferenceFormat).toBe('1 Lv');
+
+    const aldi100Ml = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      supermarketSlug: 'aldi',
+      name: 'Gel facial Lacura 150 ml',
+      price: 2.49,
+      referencePrice: 1.66,
+      referenceFormat: '100-ml',
+      packSizeText: '150 ml unidad',
+    });
+    expect(aldi100Ml?.unit_type).toBe('l');
+    expect(aldi100Ml?.unit_price).toBe(16.6);
+
+    const aldiCaps = normalizeRawProduct({
+      ...SAMPLE_PRODUCT,
+      supermarketSlug: 'aldi',
+      name: 'Café cápsulas Barissimo 16 uds',
+      price: 3.2,
+      referencePrice: 0.2,
+      referenceFormat: 'capsula',
+      packSizeText: '16 cápsulas',
+    });
+    expect(aldiCaps?.unit_type).toBe('ud');
+    expect(aldiCaps?.unit_price).toBe(0.2);
   });
 });
 
@@ -561,5 +585,87 @@ describe('ingestProducts (escritura diferencial 24 h y circuit breaker)', () => 
       supermarket_product_id: 'prod-op-2',
       data_origin: 'aggregator_apify',
     });
+  });
+
+  it('inserta nuevo price_record dentro de 24 h si cambia valid_until (transición oferta semanal ↔ catálogo fijo)', async () => {
+    const twoHoursAgo = new Date(
+      NOW.getTime() - 2 * 60 * 60 * 1000,
+    ).toISOString();
+    const mock = createSupabaseMock({
+      existingPrices: [
+        {
+          supermarket_product_id: 'prod-4241',
+          price: 0.95,
+          unit_price: 0.95,
+          base_quantity: 1,
+          valid_until: '2026-12-06T22:59:59.000Z',
+          recorded_at: twoHoursAgo,
+        } as unknown as {
+          supermarket_product_id: string;
+          price: number;
+          unit_price: number | null;
+          recorded_at: string;
+        },
+      ],
+      filterRecentByCutoff: true,
+    });
+
+    const permanentProduct: RawSupermarketProduct = {
+      ...SAMPLE_PRODUCT,
+      dataOrigin: 'web_catalog',
+      validUntil: null,
+    };
+
+    const result = await ingestProducts(mock.client, [permanentProduct], {
+      supermarketSlug: 'aldi',
+      postalCode: '28010',
+      now: NOW,
+    });
+
+    expect(result.pricesInserted).toBe(1);
+    expect(result.pricesSkippedUnchanged).toBe(0);
+    expect(mock.priceInserts[0]?.[0]).toMatchObject({
+      supermarket_product_id: 'prod-4241',
+      data_origin: 'web_catalog',
+    });
+  });
+
+  it('omite inserción duplicada en 24 h cuando valid_until coincide en instante aunque PostgreSQL use +00:00 y JS use .000Z', async () => {
+    const twoHoursAgo = new Date(
+      NOW.getTime() - 2 * 60 * 60 * 1000,
+    ).toISOString();
+    const mock = createSupabaseMock({
+      existingPrices: [
+        {
+          supermarket_product_id: 'prod-4241',
+          price: 0.95,
+          unit_price: 0.95,
+          base_quantity: 1,
+          valid_until: '2026-12-13T22:59:59+00:00',
+          recorded_at: twoHoursAgo,
+        } as unknown as {
+          supermarket_product_id: string;
+          price: number;
+          unit_price: number | null;
+          recorded_at: string;
+        },
+      ],
+      filterRecentByCutoff: true,
+    });
+
+    const weeklyOffer: RawSupermarketProduct = {
+      ...SAMPLE_PRODUCT,
+      dataOrigin: 'weekly_offer',
+      validUntil: '2026-12-13T22:59:59.000Z',
+    };
+
+    const result = await ingestProducts(mock.client, [weeklyOffer], {
+      supermarketSlug: 'lidl',
+      postalCode: '28010',
+      now: NOW,
+    });
+
+    expect(result.pricesInserted).toBe(0);
+    expect(result.pricesSkippedUnchanged).toBe(1);
   });
 });

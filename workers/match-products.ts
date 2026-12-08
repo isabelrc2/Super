@@ -29,30 +29,44 @@ export const PRIVATE_LABEL_PHRASES = [
   'dia mari marinera',
   'carrefour sensation',
   'carrefour classic',
+  'asia green garden',
+  'trattoria alfredo',
+  'la cocina de aldi',
   'el molino de dia',
   'el corte ingles',
   'dia super paco',
   'carrefour bio',
   'dia al diante',
+  'el cultivador',
+  'finest bakery',
+  'golden bridge',
   'dia al punto',
   'dia caprichoso',
   'dia tentaciones',
   'dia botikit',
+  'bosque verde',
+  'sal de plata',
   'dia lactea',
   'dia fidela',
   'dia vital',
-  'bosque verde',
   'chef select',
+  'pleno sabor',
+  'trader joes',
   'el mercado',
   'consum kids',
   'consum eco',
   'bm selecta',
   'crownfield',
   'moser roth',
+  'sun snacks',
   'baby smile',
   'babysmile',
+  'barissimo',
+  'fin carre',
   'gelatelli',
+  'grandessa',
   'hacendado',
+  'ocean sea',
   'carrefour',
   'ahorramas',
   'realvalle',
@@ -63,11 +77,20 @@ export const PRIVATE_LABEL_PHRASES = [
   'deliplus',
   'hipercor',
   'el horno',
+  'freshona',
+  'bellarom',
+  'floralys',
+  'dentalux',
+  'la tabla',
+  'biscotto',
+  'choceur',
   'alcampo',
   'milbona',
   'combino',
   'milsani',
   'gut bio',
+  'vemondo',
+  'maribel',
   'diasol',
   'consum',
   'aliada',
@@ -79,6 +102,11 @@ export const PRIVATE_LABEL_PHRASES = [
   'esselt',
   'tandil',
   'lacura',
+  'sondey',
+  'dulano',
+  'doussy',
+  'lupilu',
+  'cachet',
   'kyrey',
   'compy',
   'bonte',
@@ -86,7 +114,13 @@ export const PRIVATE_LABEL_PHRASES = [
   'lanta',
   'meque',
   'kania',
+  'pikok',
+  'pilos',
+  'argus',
+  'myvay',
+  'romeo',
   'cien',
+  'nixe',
   'lidl',
   'aldi',
   'bm',
@@ -105,7 +139,7 @@ const PRIVATE_LABEL_STRIP_REGEX = new RegExp(
 const STANDALONE_DIA_BRAND_REGEX = /\b(del|de|al|cada)\s+dia\b|\bdia\b/g;
 
 const QUANTITY_STRIP_REGEX =
-  /\b(?:pack\s*)?\d+\s*(?:(?:uds?|unid|unidades|u)\.?\s*)?x\s*\d+(?:[.,]\d+)?\s*(?:kilos?|kg|gramos|grs?|mg|litros?|lts?|ml|cl|dl|cc|l|unidades?|unid|uds?|u|rollos?|capsulas?|pastillas?|sobres?|bolsas?|toallitas?|panales?|compresas?|tabletas?|dosis|monodosis|ampollas?|piezas?|huevos|lonchas?|filetes?|rodajas?|lv|lavados?|m|mt|metros?)\b|\b\d+(?:\.\d{3})*(?:[.,]\d+)?\s*(?:kilos?|kg|gramos|grs?|mg|litros?|lts?|ml|cl|dl|cc|l|unidades?|unid|uds?|u|rollos?|capsulas?|pastillas?|sobres?|bolsas?|toallitas?|panales?|compresas?|tabletas?|dosis|monodosis|ampollas?|piezas?|huevos|lonchas?|filetes?|rodajas?|lv|lavados?|m|mt|metros?)\b|\bp(?:ack)?\s*\d+\b/g;
+  /\b(?:pack\s*)?\d+\s*(?:(?:uds?|unid|unidades|u)\.?\s*)?x\s*\d+(?:[.,]\d+)?\s*(?:kilos?|kg|gramos|grs?|mg|g|litros?|lts?|ml|cl|dl|cc|l|unidades?|unid|uds?|u|rollos?|capsulas?|pastillas?|sobres?|bolsas?|toallitas?|panales?|compresas?|tabletas?|dosis|monodosis|ampollas?|piezas?|huevos|lonchas?|filetes?|rodajas?|lv|lavados?|m|mt|metros?)\b|\b\d+(?:\.\d{3})*(?:[.,]\d+)?\s*(?:kilos?|kg|gramos|grs?|mg|g|litros?|lts?|ml|cl|dl|cc|l|unidades?|unid|uds?|u|rollos?|capsulas?|pastillas?|sobres?|bolsas?|toallitas?|panales?|compresas?|tabletas?|dosis|monodosis|ampollas?|piezas?|huevos|lonchas?|filetes?|rodajas?|lv|lavados?|m|mt|metros?)\b|\bp(?:ack)?\s*\d+\b/g;
 
 const PACKAGING_NOISE_WORDS = new Set<string>([
   'pack',
@@ -266,10 +300,19 @@ function normalizePlainText(value: string): string {
 export function isWhiteLabelProduct(product: {
   raw_name: string;
   brand: string | null;
+  supermarket_slug?: string;
 }): boolean {
   if (product.brand && product.brand.trim()) {
     const cleanBrand = normalizePlainText(product.brand);
     if (PRIVATE_LABEL_SET.has(cleanBrand)) {
+      return true;
+    }
+    if (
+      product.supermarket_slug === 'aldi' &&
+      (cleanBrand === 'special' ||
+        cleanBrand === 'bio' ||
+        cleanBrand === 'trader joe s')
+    ) {
       return true;
     }
     if (

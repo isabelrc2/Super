@@ -120,6 +120,26 @@ jobs:
         run: |
           npm run sync:open-prices -- --cp="${POSTAL_CODE}"
 
+      - name: Sync Aldi (Web Catalog + Weekly Offers)
+        id: aldi
+        continue-on-error: true
+        run: |
+          ARGS="--cp=${POSTAL_CODE}"
+          if [ -n "$LIMIT_CATEGORIES" ]; then
+            ARGS="${ARGS} --limit-categories=${LIMIT_CATEGORIES}"
+          fi
+          npm run sync:aldi -- $ARGS
+
+      - name: Sync Lidl (Weekly Offers + Lidl Plus)
+        id: lidl
+        continue-on-error: true
+        run: |
+          ARGS="--cp=${POSTAL_CODE}"
+          if [ -n "$LIMIT_CATEGORIES" ]; then
+            ARGS="${ARGS} --limit-categories=${LIMIT_CATEGORIES}"
+          fi
+          npm run sync:lidl -- $ARGS
+
       - name: Match canonical products
         id: match
         run: npm run sync:match
@@ -154,6 +174,8 @@ jobs:
             echo "| Consum | \`${{ steps.consum.outcome }}\` |"
             echo "| Oleada 3 Agregador (Carrefour / ECI / Alcampo) | \`${{ steps.aggregator.outcome }}\` |"
             echo "| Open Prices API (Carrefour / Alcampo / ECI / Lidl / Aldi) | \`${{ steps.open_prices.outcome }}\` |"
+            echo "| Aldi (Catálogo web + Ofertas semanales) | \`${{ steps.aldi.outcome }}\` |"
+            echo "| Lidl (Ofertas semanales + Lidl Plus) | \`${{ steps.lidl.outcome }}\` |"
             echo "| Emparejamiento (\`sync:match\`) | \`${{ steps.match.outcome }}\` |"
             echo "| Refresco de tendencias (\`sync:trends\`) | \`${{ steps.trends.outcome }}\` |"
             echo "| Nutrición Open Food Facts (\`sync:nutrition\`) | \`${{ steps.nutrition.outcome }}\` |"
@@ -183,6 +205,12 @@ jobs:
           fi
           if [ "${{ steps.open_prices.outcome }}" = "failure" ]; then
             echo "::warning::Open Prices API finalizó con estado failure."
+          fi
+          if [ "${{ steps.aldi.outcome }}" = "failure" ]; then
+            echo "::warning::Aldi finalizó con estado failure."
+          fi
+          if [ "${{ steps.lidl.outcome }}" = "failure" ]; then
+            echo "::warning::Lidl finalizó con estado failure."
           fi
 
           if [ "${{ steps.mercadona.outcome }}" != "success" ] && [ "${{ steps.dia.outcome }}" != "success" ] && [ "${{ steps.bm.outcome }}" != "success" ] && [ "${{ steps.ahorramas.outcome }}" != "success" ] && [ "${{ steps.consum.outcome }}" != "success" ] && [ "${{ steps.aggregator.outcome }}" != "success" ]; then

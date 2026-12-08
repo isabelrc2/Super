@@ -10,7 +10,10 @@ import {
   type FormEvent,
 } from 'react';
 import PriceSparkline from '@/components/PriceSparkline';
-import { formatDataOriginLabel } from '@/lib/search-service';
+import {
+  formatDataOriginLabel,
+  formatLoyaltyCardLabel,
+} from '@/lib/search-service';
 import type {
   EanLookupFoundResult,
   EanLookupResult,
@@ -54,6 +57,19 @@ const SAMPLE_EANS = [
   { ean: '8411090617306', label: 'El Águila Limón 33 cl (multi-súper)' },
   { ean: '8410500003654', label: 'Activia 0% Piña Pack 4' },
   { ean: '8000139910289', label: 'Tagliatelle Nido 500 g' },
+] as const;
+
+const REPORTABLE_SUPERMARKETS = [
+  { slug: 'lidl', name: 'Lidl' },
+  { slug: 'aldi', name: 'Aldi' },
+  { slug: 'carrefour', name: 'Carrefour' },
+  { slug: 'alcampo', name: 'Alcampo' },
+  { slug: 'eci', name: 'El Corte Inglés' },
+  { slug: 'mercadona', name: 'Mercadona' },
+  { slug: 'dia', name: 'Dia' },
+  { slug: 'consum', name: 'Consum' },
+  { slug: 'bm', name: 'BM Supermercados' },
+  { slug: 'ahorramas', name: 'Ahorramas' },
 ] as const;
 
 const SUPERMARKET_BADGES: Record<string, { badge: string; dot: string }> = {
@@ -219,6 +235,17 @@ export default function BarcodeScanner({
     () => new Set(),
   );
   const [watchNotice, setWatchNotice] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportSupermarket, setReportSupermarket] = useState<string>('carrefour');
+  const [reportPrice, setReportPrice] = useState('');
+  const [reportLoyaltyPrice, setReportLoyaltyPrice] = useState('');
+  const [reportProductName, setReportProductName] = useState('');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportOutlierWarning, setReportOutlierWarning] = useState<string | null>(
+    null,
+  );
+  const [reportSuccess, setReportSuccess] = useState<string | null>(null);
 
   const scannerRef = useRef<Html5QrcodeInstance | null>(null);
   const isScanningRef = useRef(false);
@@ -316,6 +343,10 @@ export default function BarcodeScanner({
       setLoading(true);
       setError(null);
       setWatchNotice(null);
+      setReportError(null);
+      setReportOutlierWarning(null);
+      setReportSuccess(null);
+      setReportOpen(false);
       setEanInput(normalized);
       setActiveEan(normalized);
 
@@ -517,6 +548,283 @@ export default function BarcodeScanner({
     } finally {
       setWatchingProductId(null);
     }
+  }
+
+  async function submitAislePriceReport(confirmOutlier = false) {
+    if (!result) {
+      return;
+    }
+
+    if (!isAuthenticated) {
+      const nextUrl = `/escaner?ean=${encodeURIComponent(result.ean)}&cp=${encodeURIComponent(postalCode)}`;
+      router.push(`/login?next=${encodeURIComponent(nextUrl)}`);
+      return;
+    }
+
+    setReportSubmitting(true);
+    setReportError(null);
+    setReportSuccess(null);
+    if (!confirmOutlier) {
+      setReportOutlierWarning(null);
+    }
+
+    try {
+      const response = await fetch(
+        `/api/products/ean/${encodeURIComponent(result.ean)}/report-price`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            supermarketSlug: reportSupermarket,
+            postalCode: postalCode.trim(),
+            price: reportPrice,
+            loyaltyPrice: reportLoyaltyPrice.trim() || null,
+            productName: !result.found ? reportProductName.trim() : null,
+            confirmOutlier,
+          }),
+        },
+      );
+
+      const json = (await response.json()) as {
+        saved?: boolean;
+        error?: string;
+        code?: string;
+        comparison?: EanLookupResult;
+      };
+
+      if (response.status === 401) {
+        const nextUrl = `/escaner?ean=${encodeURIComponent(result.ean)}&cp=${encodeURIComponent(postalCode)}`;
+        router.push(`/login?next=${encodeURIComponent(nextUrl)}`);
+        return;
+      }
+
+      if (response.status === 422 && json.code === 'PRICE_OUTLIER') {
+        setReportOutlierWarning(
+          json.error ??
+            'El precio introducido se desvía demasiado de la mediana actual. Revisa el importe antes de confirmar.',
+        );
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(json.error ?? `Error HTTP ${response.status}`);
+      }
+
+      if (json.comparison) {
+        setResult(json.comparison);
+        if (json.comparison.found) {
+          saveRecentScan(json.comparison.ean, json.comparison.title);
+        }
+      }
+      setReportPrice('');
+      setReportLoyaltyPrice('');
+      setReportProductName('');
+      setReportOutlierWarning(null);
+      setReportOpen(false);
+      const marketLabel =
+        REPORTABLE_SUPERMARKETS.find((m) => m.slug === reportSupermarket)
+          ?.name ?? reportSupermarket;
+      setReportSuccess(
+        `Precio registrado en ${marketLabel} (${postalCode}) y comparativa actualizada al instante.`,
+      );
+    } catch (err: unknown) {
+      setReportError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo registrar el precio visto en tienda.',
+      );
+    } finally {
+      setReportSubmitting(false);
+    }
+  }
+
+  function handleReportFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submitAislePriceReport(false);
+  }
+
+  function renderAislePriceReportPanel(isUnlistedEan: boolean) {
+    const clubLabel = formatLoyaltyCardLabel(reportSupermarket);
+
+    return (
+      <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50/80 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-stone-900">
+              ¿Estás viendo otro precio en tienda? Regístralo en 1 toque
+            </p>
+            <p className="text-[11px] text-stone-500">
+              Se valida contra la mediana del catálogo y se etiqueta como{' '}
+              <span className="font-medium text-stone-700">Precio en tienda</span>.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!isAuthenticated) {
+                const nextUrl = result
+                  ? `/escaner?ean=${encodeURIComponent(result.ean)}&cp=${encodeURIComponent(postalCode)}`
+                  : '/escaner';
+                router.push(`/login?next=${encodeURIComponent(nextUrl)}`);
+                return;
+              }
+              setReportOpen((prev) => !prev);
+              setReportError(null);
+              setReportOutlierWarning(null);
+            }}
+            className="rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-800 transition hover:bg-stone-100"
+          >
+            {reportOpen
+              ? 'Cerrar formulario'
+              : isAuthenticated
+                ? 'Registrar precio visto en tienda'
+                : 'Iniciar sesión para registrar precio'}
+          </button>
+        </div>
+
+        {reportSuccess && (
+          <div
+            role="status"
+            className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900"
+          >
+            {reportSuccess}
+          </div>
+        )}
+
+        {reportOpen && (
+          <form
+            onSubmit={handleReportFormSubmit}
+            className="mt-3 space-y-3 border-t border-stone-200 pt-3"
+          >
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="aisle-report-market"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600"
+                >
+                  Supermercado
+                </label>
+                <select
+                  id="aisle-report-market"
+                  value={reportSupermarket}
+                  onChange={(e) => setReportSupermarket(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-900 outline-none focus:border-stone-900"
+                >
+                  {REPORTABLE_SUPERMARKETS.map((market) => (
+                    <option key={market.slug} value={market.slug}>
+                      {market.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="aisle-report-price"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600"
+                >
+                  PVP etiqueta (€)
+                </label>
+                <input
+                  id="aisle-report-price"
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  placeholder="Ej. 1,45"
+                  value={reportPrice}
+                  onChange={(e) => setReportPrice(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-xs text-stone-900 outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="aisle-report-loyalty"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600"
+                >
+                  {clubLabel} (€, opcional)
+                </label>
+                <input
+                  id="aisle-report-loyalty"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Ej. 1,19"
+                  value={reportLoyaltyPrice}
+                  onChange={(e) => setReportLoyaltyPrice(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-xs text-stone-900 outline-none focus:border-stone-900"
+                />
+              </div>
+            </div>
+
+            {isUnlistedEan && (
+              <div>
+                <label
+                  htmlFor="aisle-report-name"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600"
+                >
+                  Nombre y formato del producto
+                </label>
+                <input
+                  id="aisle-report-name"
+                  type="text"
+                  required
+                  placeholder="Ej. Leche entera Milbona 1 L"
+                  value={reportProductName}
+                  onChange={(e) => setReportProductName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 outline-none focus:border-stone-900"
+                />
+              </div>
+            )}
+
+            {reportError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+              >
+                {reportError}
+              </div>
+            )}
+
+            {reportOutlierWarning && (
+              <div
+                role="alert"
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950"
+              >
+                <p className="font-semibold">Posible error de importe detectado</p>
+                <p className="mt-1">{reportOutlierWarning}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={reportSubmitting}
+                    onClick={() => void submitAislePriceReport(true)}
+                    className="rounded-lg bg-amber-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+                  >
+                    Sí, el precio es correcto (guardar igualmente)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportOutlierWarning(null)}
+                    className="rounded-lg border border-amber-300 bg-white px-3 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                  >
+                    Corregir importe
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="submit"
+                disabled={reportSubmitting}
+                className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+              >
+                {reportSubmitting ? 'Guardando...' : 'Guardar precio en tienda'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    );
   }
 
   const foundResult: EanLookupFoundResult | null =
@@ -778,6 +1086,7 @@ export default function BarcodeScanner({
               Escanear otro producto
             </button>
           </div>
+          {renderAislePriceReportPanel(true)}
         </section>
       )}
 
@@ -875,6 +1184,8 @@ export default function BarcodeScanner({
                 {foundResult.aisleSummary.verdict}
               </p>
             </div>
+
+            {renderAislePriceReportPanel(false)}
           </div>
 
           {/* Ofertas por supermercado + sparkline 30 días */}

@@ -30,6 +30,7 @@ function createSupabaseMock(config: {
 } = {}) {
   const syncRunInserts: SyncRunMutation[] = [];
   const syncRunUpdates: Array<{ id: string; patch: SyncRunMutation }> = [];
+  const storeZoneUpserts: Array<Record<string, unknown>> = [];
   const productUpserts: unknown[][] = [];
   const priceInserts: unknown[][] = [];
   let priceSelectCutoffIso: string | null = null;
@@ -73,14 +74,17 @@ function createSupabaseMock(config: {
 
       if (table === 'store_zones') {
         return {
-          upsert: () => ({
-            select: () => ({
-              single: async () => ({
-                data: { id: 'zone-28010' },
-                error: null,
+          upsert: (payload: Record<string, unknown>) => {
+            storeZoneUpserts.push(payload);
+            return {
+              select: () => ({
+                single: async () => ({
+                  data: { id: 'zone-28010' },
+                  error: null,
+                }),
               }),
-            }),
-          }),
+            };
+          },
         };
       }
 
@@ -144,6 +148,7 @@ function createSupabaseMock(config: {
     client,
     syncRunInserts,
     syncRunUpdates,
+    storeZoneUpserts,
     productUpserts,
     priceInserts,
     getPriceSelectCutoffIso: () => priceSelectCutoffIso,
@@ -667,5 +672,22 @@ describe('ingestProducts (escritura diferencial 24 h y circuit breaker)', () => 
 
     expect(result.pricesInserted).toBe(0);
     expect(result.pricesSkippedUnchanged).toBe(1);
+  });
+
+  it('omite external_store_id en store_zones.upsert cuando options.externalStoreId es undefined para no sobrescribir tiendas existentes', async () => {
+    const mock = createSupabaseMock();
+
+    await ingestProducts(mock.client, [SAMPLE_PRODUCT], {
+      supermarketSlug: 'mercadona',
+      postalCode: '28010',
+      now: NOW,
+    });
+
+    expect(mock.storeZoneUpserts).toHaveLength(1);
+    expect(mock.storeZoneUpserts[0]).toEqual({
+      supermarket_id: 'sup-mercadona',
+      postal_code: '28010',
+    });
+    expect('external_store_id' in (mock.storeZoneUpserts[0] ?? {})).toBe(false);
   });
 });

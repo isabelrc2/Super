@@ -218,7 +218,7 @@ CREATE POLICY "delete_own_receipt_uploads" ON public.receipt_uploads
   - `src/app/api/receipts/parse/route.ts`, `src/app/api/receipts/confirm/route.ts`, `src/app/tickets/page.tsx` y `src/components/ReceiptUploader.tsx` + enlace **Tickets** (`/tickets`) en `src/components/AppNavbar.tsx`.
 - **Modificar:**
   - `src/components/BarcodeScanner.tsx`: añadir formulario rápido plegable *"¿Estás viendo otro precio en tienda? Regístralo en 1 toque"* con selector de los 10 supermercados y actualización inmediata de la comparativa.
-- **Criterios de aceptación:**
-  - [ ] Subir un ticket digital PDF/texto o fixture de imagen extrae líneas, expande abreviaturas de caja, sugiere emparejamiento en `canonical_products` y, tras confirmar, actualiza precios reales con `data_origin = 'receipt_ocr'` respetando RLS (`0` alertas en Supabase security advisor).
-  - [ ] Registrar un precio en `/escaner` persiste con `data_origin = 'aisle_scanner'`, rechaza outliers inválidos y refresca la comparativa del EAN al instante.
-  - [ ] Suite completa de tests, `npm run typecheck` y `npm run build` en verde.
+- **Criterios de aceptación (Sprint 24 completado):**
+  - [x] Subir un ticket digital PDF/texto o fixture de imagen extrae líneas, expande abreviaturas de caja (`src/lib/receipt-abbreviations.ts` con extractor PDF `/FlateDecode` + `ToUnicode` sin dependencias externas), sugiere emparejamiento en `canonical_products` (EAN → clave marca blanca → `pg_trgm`) y, tras confirmar, actualiza precios reales vía `ingestProducts()` con `data_origin = 'receipt_ocr'` respetando RLS en `public.receipt_uploads` (`0` alertas en Supabase security advisor).
+  - [x] Registrar un precio en `/escaner` (`POST /api/products/ean/[ean]/report-price`) persiste vía `ingestProducts()` con `data_origin = 'aisle_scanner'`, rechaza outliers (`< 0.2x` / `> 4.0x` mediana canónica con `422 PRICE_OUTLIER` y confirmación explícita opcional) y refresca la comparativa del EAN al instante.
+  - [x] Suite completa de tests (`271/271` en `23` suites), `npm run typecheck`, `npm run build` (`ƒ /tickets` `5.92 kB`, `ƒ /escaner` `9.09 kB`) y `npm run verify:supabase` en verde.

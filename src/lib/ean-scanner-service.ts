@@ -1,4 +1,12 @@
 import {
+  isValidSupermarketSlug,
+  normalizeSupermarketSlugInput,
+} from '@/lib/receipt-abbreviations';
+import {
+  evaluatePriceOutlier,
+  parseNumericPrice,
+} from '@/lib/receipt-ocr-service';
+import {
   DEFAULT_POSTAL_CODE,
   formatNetQuantity,
   formatUnitLabel,
@@ -9,6 +17,7 @@ import {
   type CanonicalMeta,
 } from '@/lib/search-service';
 import {
+  getSupabaseAdminClient,
   getSupabaseClient,
   type DataOrigin,
   type DataSource,
@@ -22,14 +31,25 @@ import {
   sliceHistoryByDays,
   type PriceHistoryPoint,
 } from '@/lib/trends-service';
+import { ingestProducts } from '../../workers/lib/ingest';
+import type { IngestResult, RawSupermarketProduct } from '../../workers/lib/types';
 
 export class EanScannerServiceError extends Error {
   statusCode: number;
+  code?: string;
+  details?: Record<string, unknown>;
 
-  constructor(message: string, statusCode = 400) {
+  constructor(
+    message: string,
+    statusCode = 400,
+    code?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'EanScannerServiceError';
     this.statusCode = statusCode;
+    this.code = code;
+    this.details = details;
   }
 }
 
@@ -702,5 +722,294 @@ export async function lookupProductByEan(
     offers: sortedOffers,
     aisleSummary: computeAisleSummary(sortedOffers),
     responseTimeMs: Math.round(performance.now() - startedAt),
+  };
+}
+
+export type ReportAislePriceResult = {
+  saved: true;
+  ean: string;
+  supermarketSlug: SupermarketSlug;
+  postalCode: string;
+  ingest: IngestResult;
+  comparison: EanLookupResult;
+};
+
+function buildPackSizeTextFromMeta(
+  netQuantity: number | null | undefined,
+  unitType: UnitType | null | undefined,
+): string | null {
+  if (
+    netQuantity === null ||
+    netQuantity === undefined ||
+    !Number.isFinite(netQuantity) ||
+    netQuantity <= 0 ||
+    !unitType
+  ) {
+    return null;
+  }
+  if (unitType === 'kg') {
+    return netQuantity < 1
+      ? `${Math.round(netQuantity * 1000 * 10) / 10} g`
+      : `${netQuantity} kg`;
+  }
+  if (unitType === 'l') {
+    return netQuantity < 1
+      ? `${Math.round(netQuantity * 1000)} ml`
+      : `${netQuantity} L`;
+  }
+  return `${Math.round(netQuantity)} ud`;
+}
+
+/**
+ * Registra un precio visto en tienda en 1 toque desde `/escaner`:
+ * - Valida EAN, CP, supermercado y anti-outliers (`0.2x..4.0x` respecto a la mediana del EAN).
+ * - Persiste exclusivamente vía `ingestProducts()` con `data_origin = 'aisle_scanner'`.
+ * - Vincula `canonical_product_id` si el EAN ya pertenece a un producto canónico.
+ * - Devuelve la comparativa actualizada al instante.
+ */
+export async function reportAislePriceForEan(
+  params: {
+    ean: string;
+    supermarketSlug: string;
+    postalCode?: string;
+    price: number | string;
+    loyaltyPrice?: number | string | null;
+    productName?: string | null;
+    confirmOutlier?: boolean;
+  },
+  deps: { adminSupabase?: TypedSupabaseClient; now?: Date } = {},
+): Promise<ReportAislePriceResult> {
+  const candidates = buildEanLookupCandidates(params.ean);
+  const normalizedEan = candidates[0]!;
+  const postalCode = (params.postalCode ?? DEFAULT_POSTAL_CODE).trim();
+
+  if (!isValidPostalCode(postalCode)) {
+    throw new EanScannerServiceError(
+      'Código postal inválido. Introduce exactamente 5 dígitos numéricos (ej. 28010).',
+      400,
+      'INVALID_POSTAL_CODE',
+    );
+  }
+
+  const normalizedSlug = normalizeSupermarketSlugInput(params.supermarketSlug);
+  if (!normalizedSlug || !isValidSupermarketSlug(normalizedSlug)) {
+    throw new EanScannerServiceError(
+      'Selecciona un supermercado válido de la lista.',
+      400,
+      'INVALID_SUPERMARKET',
+    );
+  }
+
+  const price = parseNumericPrice(params.price);
+  const loyaltyPrice = parseNumericPrice(params.loyaltyPrice);
+  if (price === null) {
+    throw new EanScannerServiceError(
+      'Introduce un precio válido en euros (ej. 1,45).',
+      400,
+      'INVALID_PRICE',
+    );
+  }
+
+  const adminSupabase = deps.adminSupabase ?? getSupabaseAdminClient();
+  const now = deps.now ?? new Date();
+
+  const existingLookup = await lookupProductByEan(
+    { ean: normalizedEan, postalCode },
+    { supabase: adminSupabase, now },
+  );
+
+  let referenceName = params.productName?.trim() || '';
+  let referenceBrand: string | null = null;
+  let referenceCategory: string | null = null;
+  let referenceImageUrl: string | null = null;
+  let referenceProductUrl: string | null = null;
+  let referenceNetQuantity: number | null = null;
+  let referenceUnitType: UnitType | null = null;
+  let existingExternalSku: string | null = null;
+  let canonicalProductId: string | null = null;
+
+  if (existingLookup.found) {
+    canonicalProductId = existingLookup.canonicalProductId;
+    const sameChainOffer = existingLookup.offers.find(
+      (offer) => offer.supermarket.slug === normalizedSlug,
+    );
+    const anyFormatOffer =
+      sameChainOffer ??
+      existingLookup.offers.find(
+        (offer) => offer.netQuantity !== null && offer.unitType !== null,
+      ) ??
+      existingLookup.offers[0];
+
+    existingExternalSku = sameChainOffer?.externalSku ?? null;
+    referenceName =
+      sameChainOffer?.rawName ??
+      existingLookup.title ??
+      referenceName;
+    referenceBrand = sameChainOffer?.brand ?? existingLookup.brand;
+    referenceCategory =
+      sameChainOffer?.categoryName ?? existingLookup.categoryName;
+    referenceImageUrl = sameChainOffer?.imageUrl ?? existingLookup.imageUrl;
+    referenceProductUrl = sameChainOffer?.productUrl ?? null;
+    referenceNetQuantity = anyFormatOffer?.netQuantity ?? null;
+    referenceUnitType =
+      anyFormatOffer?.unitType ?? existingLookup.baseUnit ?? null;
+
+    // Si el supermercado no tenía precio en este CP pero sí ficha de producto con este EAN, reutilizar su SKU
+    if (!existingExternalSku) {
+      const { data: marketRow } = await adminSupabase
+        .from('supermarkets')
+        .select('id')
+        .eq('slug', normalizedSlug)
+        .single();
+      if (marketRow?.id) {
+        const { data: existingProd } = await adminSupabase
+          .from('supermarket_products')
+          .select('external_sku, raw_name, brand, category_name, image_url, product_url, net_quantity, unit_type')
+          .eq('supermarket_id', marketRow.id)
+          .in('ean_barcode', candidates)
+          .limit(1);
+        const match = existingProd?.[0];
+        if (match) {
+          existingExternalSku = match.external_sku;
+          referenceName = match.raw_name || referenceName;
+          referenceBrand = match.brand ?? referenceBrand;
+          referenceCategory = match.category_name ?? referenceCategory;
+          referenceImageUrl = match.image_url ?? referenceImageUrl;
+          referenceProductUrl = match.product_url ?? referenceProductUrl;
+          referenceNetQuantity =
+            match.net_quantity !== null
+              ? Number(match.net_quantity)
+              : referenceNetQuantity;
+          referenceUnitType = match.unit_type ?? referenceUnitType;
+        }
+      }
+    }
+  } else if (referenceName.length < 3) {
+    throw new EanScannerServiceError(
+      'Este EAN aún no está en el catálogo. Indica el nombre y formato del producto (ej. Café molido 250 g) para registrarlo.',
+      400,
+      'PRODUCT_NAME_REQUIRED',
+    );
+  }
+
+  // Validación anti-outliers frente a las ofertas activas del EAN
+  const benchmarkPrices = existingLookup.found
+    ? existingLookup.offers.map((o) => o.price)
+    : [];
+  const benchmarkUnitPrices = existingLookup.found
+    ? existingLookup.offers
+        .map((o) => o.unitPrice)
+        .filter((u): u is number => u !== null && Number.isFinite(u) && u > 0)
+    : [];
+
+  const outlierEval = evaluatePriceOutlier({
+    price,
+    loyaltyPrice,
+    netQuantity: referenceNetQuantity,
+    unitType: referenceUnitType,
+    benchmarkPrices,
+    benchmarkUnitPrices,
+    benchmarkUnitType: existingLookup.found ? existingLookup.baseUnit : null,
+  });
+
+  if (!outlierEval.valid || outlierEval.hardError) {
+    throw new EanScannerServiceError(
+      outlierEval.hardError ?? 'El precio introducido no es válido.',
+      400,
+      'INVALID_PRICE',
+    );
+  }
+
+  if (outlierEval.isOutlier && !params.confirmOutlier) {
+    throw new EanScannerServiceError(
+      outlierEval.reason ??
+        'El precio introducido se desvía demasiado de la mediana actual de este producto.',
+      422,
+      'PRICE_OUTLIER',
+      {
+        benchmarkMedian: outlierEval.benchmarkMedian,
+        minAllowed: outlierEval.minAllowed,
+        maxAllowed: outlierEval.maxAllowed,
+        comparedUnitType: outlierEval.comparedUnitType,
+      },
+    );
+  }
+
+  const externalId = existingExternalSku ?? `aisle:${normalizedEan}`;
+  const packSizeText = buildPackSizeTextFromMeta(
+    referenceNetQuantity,
+    referenceUnitType,
+  );
+
+  const rawProduct: RawSupermarketProduct = {
+    supermarketSlug: normalizedSlug,
+    externalId,
+    ean: normalizedEan,
+    name: referenceName,
+    brand: referenceBrand,
+    price: round2(price),
+    referencePrice: null,
+    referenceFormat: null,
+    packSizeText,
+    categoryPath: referenceCategory,
+    imageUrl: referenceImageUrl,
+    productUrl: referenceProductUrl,
+    postalCode,
+    sourceUpdatedAt: now.toISOString(),
+    dataOrigin: 'aisle_scanner',
+    ...(loyaltyPrice !== null ? { loyaltyPrice: round2(loyaltyPrice) } : {}),
+  };
+
+  // Persistencia EXCLUSIVA vía `workers/lib/ingest.ts`
+  const ingest = await ingestProducts(adminSupabase, [rawProduct], {
+    supermarketSlug: normalizedSlug,
+    postalCode,
+    productsFetched: 1,
+    defaultDataOrigin: 'aisle_scanner',
+    now,
+  });
+
+  // Asegurar enlace inmediato con canonical_products si el EAN ya pertenecía a un grupo canónico
+  if (canonicalProductId) {
+    const { data: marketRow } = await adminSupabase
+      .from('supermarkets')
+      .select('id')
+      .eq('slug', normalizedSlug)
+      .single();
+
+    if (marketRow?.id) {
+      const { data: persisted } = await adminSupabase
+        .from('supermarket_products')
+        .select('id, canonical_product_id')
+        .eq('supermarket_id', marketRow.id)
+        .eq('external_sku', externalId)
+        .limit(1);
+
+      const prod = persisted?.[0];
+      if (prod && prod.canonical_product_id !== canonicalProductId) {
+        await adminSupabase.rpc('bulk_assign_canonical_products', {
+          assignments: [
+            {
+              product_id: prod.id,
+              canonical_product_id: canonicalProductId,
+            },
+          ],
+        });
+      }
+    }
+  }
+
+  const comparison = await lookupProductByEan(
+    { ean: normalizedEan, postalCode },
+    { supabase: adminSupabase, now },
+  );
+
+  return {
+    saved: true,
+    ean: normalizedEan,
+    supermarketSlug: normalizedSlug,
+    postalCode,
+    ingest,
+    comparison,
   };
 }

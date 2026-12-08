@@ -44,6 +44,12 @@ export default async function AppNavbar() {
               Escáner
             </Link>
             <Link
+              href="/tickets"
+              className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:px-3 sm:text-sm"
+            >
+              Tickets
+            </Link>
+            <Link
               href="/grupos"
               className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 sm:px-3 sm:text-sm"
             >

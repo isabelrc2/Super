@@ -414,16 +414,21 @@ export async function ingestProducts(
       );
     }
 
+    const storeZonePayload: {
+      supermarket_id: string;
+      postal_code: string;
+      external_store_id?: string | null;
+    } = {
+      supermarket_id: supermarket.id,
+      postal_code: options.postalCode,
+      ...(options.externalStoreId !== undefined
+        ? { external_store_id: options.externalStoreId }
+        : {}),
+    };
+
     const { data: storeZone, error: zoneError } = await supabase
       .from('store_zones')
-      .upsert(
-        {
-          supermarket_id: supermarket.id,
-          postal_code: options.postalCode,
-          external_store_id: options.externalStoreId ?? null,
-        },
-        { onConflict: 'supermarket_id,postal_code' },
-      )
+      .upsert(storeZonePayload, { onConflict: 'supermarket_id,postal_code' })
       .select('id')
       .single();
 
